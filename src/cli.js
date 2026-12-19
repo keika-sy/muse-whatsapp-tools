@@ -53,8 +53,9 @@ async function main() {
       try { thumbnailBase64 = (await readFile(thumbPath)).toString('base64'); } catch { /* tanpa thumbnail */ }
       return print(await api('POST', '/send-media', {
         jid: rest[0], type, base64: data.toString('base64'), thumbnailBase64,
-        caption: args.filter((a) => a !== '--ptt' && a !== '--stiker').join(' '),
+        caption: args.filter((a) => a !== '--ptt' && a !== '--stiker' && a !== '--ptv').join(' '),
         ptt: args.includes('--ptt'),
+        ptv: args.includes('--ptv'),
         mimetype: ext === 'ogg' || ext === 'opus' ? 'audio/ogg; codecs=opus' : ext === 'mp3' ? 'audio/mpeg' : '',
         fileName: String(rest[1]).split('/').pop(),
       }));

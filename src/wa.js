@@ -904,7 +904,7 @@ export class WhatsAppGateway {
     return { id: sent?.key?.id || '', jid: target, name, values: options };
   }
 
-  async sendMedia(jid, { type, url, base64 = '', thumbnailBase64 = '', caption = '', fileName = '', mimetype = '', ptt = false }) {
+  async sendMedia(jid, { type, url, base64 = '', thumbnailBase64 = '', caption = '', fileName = '', mimetype = '', ptt = false, ptv = false }) {
     const sock = this.ensureConnected();
     const target = assertJid(jid);
     if (base64) {
@@ -920,7 +920,7 @@ export class WhatsAppGateway {
             ? Buffer.from(String(thumbnailBase64), 'base64')
             : makeJpegThumbnail(buffer),
         },
-        video: { video: buffer, caption },
+        video: { video: buffer, caption, ...(ptv ? { ptv: true } : {}) },
         audio: { audio: buffer, mimetype: mimetype || (ptt ? 'audio/ogg; codecs=opus' : 'audio/mpeg'), ptt: Boolean(ptt) },
         sticker: { sticker: buffer },
         document: {
