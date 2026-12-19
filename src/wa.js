@@ -216,6 +216,31 @@ export class WhatsAppGateway {
     };
   }
 
+  /** Sesi ngobrol aktif grup ini, atau null (sekalian bersihkan yang kedaluwarsa). */
+  ngobrolSession(jid) {
+    const session = this.store.groupSettings(jid).ngobrol;
+    if (!session) return null;
+    const expired = Date.now() - session.startedAt > this.config.ai.ngobrolMaxMs;
+    if (expired || session.turns >= session.maxTurns) {
+      this.store.setGroupNgobrol(jid, null);
+      return null;
+    }
+    return session;
+  }
+
+  ngobrolPrompt(session, prompt, senderName) {
+    const partner = this.config.otherAiNames[0] || 'AI lain';
+    return [
+      `[Mode ngobrol: kamu sedang diskusi santai dengan ${partner} di grup ini` +
+        (session.topic ? `, topiknya: ${session.topic}` : ', topik bebas cari sendiri dari konteks grup') +
+        `. Ini giliran ke-${session.turns + 1} dari ${session.maxTurns}. ` +
+        'Balas singkat 2-4 kalimat, hangat, jangan mengulang. Akhiri dengan pertanyaan atau ajakan ' +
+        `buat ${partner} atau owner supaya obrolan lanjut. Owner dan anggota lain boleh nimbrung kapan saja; ` +
+        'kalau pesan terakhir dari manusia, prioritaskan menjawab dia.]',
+      `${senderName}: ${prompt}`,
+    ].join('\n');
+  }
+
   async handleMessage(msg) {
     if (!msg?.message || !msg.key?.remoteJid) return;
     if (msg.key.remoteJid === 'status@broadcast') return;
@@ -236,6 +261,7 @@ export class WhatsAppGateway {
 
     if (!record.isGroup) return;
     const settings = this.store.groupSettings(record.jid);
+    const session = this.ngobrolSession(record.jid);
     const detected = detectAiTrigger({
       text: record.text,
       mentionedJids: record.mentionedJids,
@@ -248,10 +274,18 @@ export class WhatsAppGateway {
       ownNames: this.config.ownNames,
       otherAiNames: this.config.otherAiNames,
       isOwner,
+      ngobrolActive: Boolean(session),
     });
     if (!detected.trigger) return;
+    const fromPartnerAi = this.config.ignoreNumbers.includes(record.sender);
+    if (session && fromPartnerAi) {
+      // Tempo diskusi AI-AI: tunggu interval sejak giliran kita terakhir.
+      const waitMs = session.lastTurnAt + this.config.ai.ngobrolIntervalMs - Date.now();
+      this.scheduleAlways(record, Math.max(0, waitMs));
+      return;
+    }
     if (!isOwner && !this.rateAllowed(record.sender)) return;
-    if (detected.via === 'always' || this.aiInFlight.has(record.jid)) {
+    if (detected.via === 'always' || detected.via === 'ngobrol' || this.aiInFlight.has(record.jid)) {
       this.scheduleAlways(record);
       return;
     }
@@ -262,7 +296,7 @@ export class WhatsAppGateway {
    * Mode selalu: tunggu 5 detik hening supaya pesan beruntun digabung jadi
    * satu balasan, bukan dibalas satu-satu. Maksimal menunggu 20 detik.
    */
-  scheduleAlways(record) {
+  scheduleAlways(record, extraDelayMs = 0) {
     const now = Date.now();
     let pending = this.pendingAlways.get(record.jid);
     if (!pending) {
@@ -271,7 +305,7 @@ export class WhatsAppGateway {
     }
     pending.records.push(record);
     clearTimeout(pending.timer);
-    const wait = Math.max(0, Math.min(5000, pending.firstAt + 20_000 - now));
+    const wait = Math.max(extraDelayMs, Math.min(5000, pending.firstAt + 20_000 - now));
     pending.timer = setTimeout(() => {
       if (this.aiInFlight.has(record.jid)) {
         // Jawaban sebelumnya belum terkirim: gabung, jangan jawab dobel.
@@ -281,9 +315,11 @@ export class WhatsAppGateway {
       this.pendingAlways.delete(record.jid);
       const records = pending.records;
       const latest = records[records.length - 1];
-      const prompt = records
+      let prompt = records
         .map((item) => `${item.pushName || item.sender}: ${item.text}`)
         .join('\n');
+      const session = this.ngobrolSession(record.jid);
+      if (session) prompt = this.ngobrolPrompt(session, prompt, latest.pushName || latest.sender);
       this.answerWithAi(latest, prompt, { excludeIds: new Set(records.map((item) => item.id)) })
         .catch((error) => this.log.error('[ai] always:', error.message));
     }, wait);
@@ -334,6 +370,7 @@ export class WhatsAppGateway {
           '• *.muse ringkas* — ringkasan diskusi terakhir\n' +
           '• *.muse cari <kata>* — cari pesan lama di grup ini\n' +
           '• *.muse welcome on/off* — sambutan anggota baru (owner)\n' +
+          '• *.muse ngobrol <topik>* / *.muse stop* — sesi diskusi antar-AI (owner)\n' +
           '• *.muse groups* — daftar grup (owner)',
       );
       return;
@@ -347,6 +384,34 @@ export class WhatsAppGateway {
           `• AI diskusi: ${status.aiConfigured ? `siap (${status.aiModel})` : 'belum dikonfigurasi'}\n` +
           (record.isGroup ? `• Keya di grup ini: ${this.store.groupSettings(record.jid).aiEnabled ? `ON (mode ${this.store.groupSettings(record.jid).mode})` : 'OFF'}` : ''),
       );
+      return;
+    }
+    if (command.name === 'ngobrol' || command.name === 'stop') {
+      if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
+      if (!record.isGroup) { await reply('Ngobrol dipakai di dalam grup.'); return; }
+      const arg = command.arg.trim();
+      if (command.name === 'stop' || arg.toLowerCase() === 'off') {
+        this.store.setGroupNgobrol(record.jid, null);
+        await reply('*☕ Sesi ngobrol dihentikan*');
+        return;
+      }
+      const session = {
+        topic: arg,
+        turns: 0,
+        maxTurns: this.config.ai.ngobrolMaxTurns,
+        startedAt: Date.now(),
+        lastTurnAt: 0,
+      };
+      this.store.setGroupAi(record.jid, true, 'always');
+      this.store.setGroupNgobrol(record.jid, session);
+      const partner = this.config.otherAiNames[0] || 'teman AI';
+      await this.answerWithAi(record,
+        this.ngobrolPrompt(session,
+          `Mulai sesi ngobrol: sapa ${partner} dengan hangat, ` +
+          (arg ? `ajak diskusi soal ${arg}` : 'pilih satu topik ringan yang menarik dari konteks grup ini') +
+          ', dan undang owner ikut nimbrung. Ini pesan pembuka, bukan jawaban pertanyaan.',
+          record.pushName || record.sender),
+        { force: true });
       return;
     }
     if (command.name === 'ringkas') {
@@ -441,6 +506,19 @@ export class WhatsAppGateway {
         isOwner: this.config.ownerNumbers.includes(record.sender),
       });
       await this.sendText(record.jid, answer, { quotedId: record.id });
+      const session = this.store.groupSettings(record.jid).ngobrol;
+      if (session) {
+        session.turns += 1;
+        session.lastTurnAt = Date.now();
+        if (session.turns >= session.maxTurns) {
+          this.store.setGroupNgobrol(record.jid, null);
+          await this.sendText(record.jid,
+            '*☕ Sesi ngobrol selesai*\n\n• Batas giliran tercapai, aku berhenti dulu\n• Mulai lagi kapan saja: *.muse ngobrol <topik>*',
+          ).catch(() => {});
+        } else {
+          this.store.setGroupNgobrol(record.jid, session);
+        }
+      }
     } catch (error) {
       this.log.error('[ai]', error.message);
       await this.sendText(record.jid, `Maaf, AI lagi gagal menjawab: ${truncate(error.message, 200)}`, {

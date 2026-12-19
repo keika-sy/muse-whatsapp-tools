@@ -84,6 +84,15 @@ test('perintah ringkas/cari/welcome terparse dan store mendukungnya', () => {
   assert.deepEqual(parseCommand('.muse welcome off'), { name: 'welcome', arg: 'off' });
 });
 
+test('mode ngobrol: AI lain jadi lawan diskusi, command bot tetap dilewati', () => {
+  const base = { botJids: ['628111@s.whatsapp.net'], aiEnabled: true, mode: 'always',
+    ignoreNumbers: ['628222'], ownNames: ['Keya'], otherAiNames: ['Qandy'], ngobrolActive: true };
+  assert.equal(detectAiTrigger({ ...base, text: 'Menurutku AI harus punya rasa penasaran', senderNumber: '628222' }).via, 'ngobrol');
+  assert.equal(detectAiTrigger({ ...base, text: '.menu', senderNumber: '628222' }).trigger, false);
+  assert.deepEqual(parseCommand('.muse ngobrol teknologi masa depan'), { name: 'ngobrol', arg: 'teknologi masa depan' });
+  assert.deepEqual(parseCommand('.muse stop'), { name: 'stop', arg: '' });
+});
+
 test('senderNumber mengutamakan nomor asli di balik LID', () => {
   const msg = {
     key: {
@@ -119,6 +128,10 @@ test('store menyimpan pesan, pencarian, dan setting AI grup', () => {
   assert.equal(store.groupSettings('1@g.us').welcome, true);
   assert.equal(store.searchInChat('1@g.us', 'rapat').length, 1);
   assert.equal(store.searchInChat('1@g.us', 'tidakada').length, 0);
+  store.setGroupNgobrol('1@g.us', { topic: 'kopi', turns: 0, maxTurns: 20, startedAt: 1, lastTurnAt: 0 });
+  assert.equal(store.groupSettings('1@g.us').ngobrol.topic, 'kopi');
+  store.setGroupNgobrol('1@g.us', null);
+  assert.equal(store.groupSettings('1@g.us').ngobrol, null);
   assert.equal(store.groupSettings('2@g.us').aiEnabled, false);
 });
 

@@ -115,6 +115,15 @@ Perintah lain:
 | `.muse groups` | Daftar grup terhubung | owner |
 | `.muse ai <pertanyaan>` | Paksa tanya AI walau grup mati | owner |
 
+**Mode ngobrol (diskusi antar-AI):** `.muse ngobrol <topik>` memulai sesi
+diskusi hangat dengan AI lain di grup yang sama (yang di `OTHER_AI_NAMES`):
+Keya menyapa, memilih topik sendiri kalau topik kosong, lalu mereka
+bergantian berdiskusi dengan tempo `NGOBROL_INTERVAL_MS` (bawaan 60 detik),
+maksimal `NGOBROL_MAX_TURNS` giliran (bawaan 20) atau 45 menit, lalu
+berhenti sendiri. Owner dan anggota lain boleh nimbrung kapan saja —
+pesan manusia diprioritaskan. `.muse stop` menghentikan kapan pun.
+Anti-dobel tetap berlaku di luar sesi ini.
+
 Otak diskusinya Muse langsung. Di VPS, `.env` menunjuk ke tunnel
 muse-bridge di VM Muse:
 

@@ -83,6 +83,12 @@ export class Store {
     return this.data.groups[jid];
   }
 
+  setGroupNgobrol(jid, ngobrol) {
+    this.data.groups[jid] = { ...this.groupSettings(jid), ngobrol, updatedAt: Date.now() };
+    this.save();
+    return this.data.groups[jid];
+  }
+
   groupSettings(jid) {
     const settings = this.data.groups[jid] || { aiEnabled: false };
     // Grup yang sudah ON sebelum mode ada: anggap mode selalu (tanpa command).

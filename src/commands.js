@@ -1,5 +1,5 @@
 const PREFIX = /^[.!](?:muse|keya)\b\s*/i;
-const RESERVED = new Set(['on', 'off', 'status', 'help', 'groups', 'ai', 'selalu', 'panggil', 'always', 'trigger', 'ringkas', 'cari', 'welcome']);
+const RESERVED = new Set(['on', 'off', 'status', 'help', 'groups', 'ai', 'selalu', 'panggil', 'always', 'trigger', 'ringkas', 'cari', 'welcome', 'ngobrol', 'stop']);
 
 /**
  * Perintah kendali di dalam WhatsApp: .muse on/off/status/help/groups
@@ -24,7 +24,7 @@ export function parseCommand(text) {
  * - pesan membalas (quote) pesan bot
  * Grup yang AI-nya mati tidak pernah dibalas otomatis.
  */
-export function detectAiTrigger({ text, mentionedJids = [], botJids = [], quotedParticipant = '', aiEnabled = false, mode = 'always', senderNumber = '', ignoreNumbers = [], ownNames = [], otherAiNames = [], isOwner = false }) {
+export function detectAiTrigger({ text, mentionedJids = [], botJids = [], quotedParticipant = '', aiEnabled = false, mode = 'always', senderNumber = '', ignoreNumbers = [], ownNames = [], otherAiNames = [], isOwner = false, ngobrolActive = false }) {
   const command = parseCommand(text);
   if (command?.name === 'ask') {
     return { trigger: aiEnabled, via: 'prefix', prompt: command.arg };
@@ -39,6 +39,15 @@ export function detectAiTrigger({ text, mentionedJids = [], botJids = [], quoted
   const named = (names) => names.some((name) =>
     new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(plainText));
   const ownNamed = named(ownNames);
+  // Sesi ngobrol yang disengaja owner: AI lain memang lawan diskusi,
+  // anti-dobel dilonggarkan (tempo dan batas giliran diatur gateway).
+  if (ngobrolActive) {
+    const plain = String(text || '').trim();
+    if (plain && !/^[.!/#]\S/.test(plain)) {
+      return { trigger: true, via: 'ngobrol', prompt: plain };
+    }
+    return { trigger: false, via: null, prompt: '' };
+  }
   if (!isOwner && named(otherAiNames) && !ownNamed) {
     return { trigger: false, via: null, prompt: '' };
   }
