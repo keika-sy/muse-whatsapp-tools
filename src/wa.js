@@ -319,6 +319,23 @@ export class WhatsAppGateway {
     }
   }
 
+  /**
+   * Klaim giliran antar-AI: react 🤖 ke pesan pemicu, tunggu sebentar,
+   * lalu pemenang ditentukan deterministik (nomor bot terkecil) supaya
+   * dua gateway tidak menjawab dobel dan tidak sama-sama diam.
+   * Mengembalikan true kalau kita yang lanjut.
+   */
+  async claimTurn(record) {
+    if (!this.config.ignoreNumbers.length || !record.id) return true;
+    const own = String(this.sock?.user?.id || '').split(/[:@]/)[0];
+    await this.react(record.jid, record.id, '🤖').catch(() => {});
+    await sleep(2500);
+    const rival = this.claims?.get(record.id);
+    if (!rival || !this.config.ignoreNumbers.includes(rival.who)) return true;
+    if (!own) return false;
+    return own < rival.who;
+  }
+
   async handleMessage(msg) {
     if (!msg?.message || !msg.key?.remoteJid) return;
     if (msg.key.remoteJid === 'status@broadcast') return;
@@ -402,6 +419,7 @@ export class WhatsAppGateway {
     }
     const command = parseCommand(record.text);
     if (command && command.name !== 'ask') {
+      if (record.isGroup && !(await this.claimTurn(record))) return;
       await this.handleCommand(record, command, isOwner);
       return;
     }
@@ -476,15 +494,8 @@ export class WhatsAppGateway {
         .join('\n');
       const session = this.ngobrolSession(record.jid);
       if (session) prompt = this.ngobrolPrompt(session, prompt, latest.pushName || latest.sender);
-      if (!session && this.config.ignoreNumbers.length && latest.id
-        && !this.config.ignoreNumbers.includes(latest.sender)) {
-        // Klaim giliran antar-AI: react 🤖, tunggu 2,5 dtk; kalau AI lain
-        // mengklaim pesan yang sama lebih dulu, kita minggir.
-        const claimedAt = Date.now();
-        await this.react(record.jid, latest.id, '🤖').catch(() => {});
-        await sleep(2500);
-        const rival = this.claims?.get(latest.id);
-        if (rival && this.config.ignoreNumbers.includes(rival.who) && rival.at < claimedAt) return;
+      if (!session && latest.id && !this.config.ignoreNumbers.includes(latest.sender)) {
+        if (!(await this.claimTurn(latest))) return;
       }
       this.answerWithAi(latest, prompt, { excludeIds: new Set(records.map((item) => item.id)) })
         .catch((error) => this.log.error('[ai] always:', error.message));
