@@ -42,6 +42,10 @@ export function detectAiTrigger({ text, mentionedJids = [], botJids = [], quoted
   // Sesi ngobrol yang disengaja owner: AI lain memang lawan diskusi,
   // anti-dobel dilonggarkan (tempo dan batas giliran diatur gateway).
   if (ngobrolActive) {
+    // Manusia menyapa AI lain saja: itu bukan giliran kita, sesi atau bukan.
+    if (!ignoreNumbers.includes(senderNumber) && named(otherAiNames) && !ownNamed) {
+      return { trigger: false, via: null, prompt: '' };
+    }
     const plain = String(text || '').trim();
     if (plain && !/^[.!/#]\S/.test(plain)) {
       return { trigger: true, via: 'ngobrol', prompt: plain };

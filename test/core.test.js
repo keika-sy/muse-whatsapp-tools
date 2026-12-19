@@ -89,6 +89,7 @@ test('mode ngobrol: AI lain jadi lawan diskusi, command bot tetap dilewati', () 
     ignoreNumbers: ['628222'], ownNames: ['Keya'], otherAiNames: ['Qandy'], ngobrolActive: true };
   assert.equal(detectAiTrigger({ ...base, text: 'Menurutku AI harus punya rasa penasaran', senderNumber: '628222' }).via, 'ngobrol');
   assert.equal(detectAiTrigger({ ...base, text: '.menu', senderNumber: '628222' }).trigger, false);
+  assert.equal(detectAiTrigger({ ...base, text: 'Qandy cek spek VM kamu', senderNumber: '628999', isOwner: true }).trigger, false);
   assert.deepEqual(parseCommand('.muse ngobrol teknologi masa depan'), { name: 'ngobrol', arg: 'teknologi masa depan' });
   assert.deepEqual(parseCommand('.muse stop'), { name: 'stop', arg: '' });
 });
