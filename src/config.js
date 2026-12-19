@@ -92,9 +92,10 @@ export function loadConfig() {
       ngobrolIntervalMs: Number(process.env.NGOBROL_INTERVAL_MS || 30_000),
       claimWaitMs: Number(process.env.CLAIM_WAIT_MS || 1200),
       debounceMs: Number(process.env.DEBOUNCE_MS || 3000),
-      ngobrolMaxTurns: Number(process.env.NGOBROL_MAX_TURNS || 20),
+      ngobrolMaxTurns: Number(process.env.NGOBROL_MAX_TURNS || 12),
       ngobrolMaxMs: Number(process.env.NGOBROL_MAX_MS || 2_700_000),
-      maxHistory: Number(process.env.AI_MAX_HISTORY || 20),
+      maxHistory: Number(process.env.AI_MAX_HISTORY || 12),
+      maxAnswerChars: Number(process.env.AI_MAX_ANSWER_CHARS || 1000),
     },
   };
 }

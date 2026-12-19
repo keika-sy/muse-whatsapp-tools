@@ -297,7 +297,7 @@ export class WhatsAppGateway {
       `[Mode ngobrol: kamu sedang diskusi santai dengan ${partner} di grup ini` +
         (session.topic ? `, topiknya: ${session.topic}` : ', topik bebas cari sendiri dari konteks grup') +
         `. Ini giliran ke-${session.turns + 1} dari ${session.maxTurns}. ` +
-        'Balas singkat 2-4 kalimat, hangat, jangan mengulang. Akhiri dengan pertanyaan atau ajakan ' +
+        'Balas SANGAT singkat maks 3 kalimat pendek, hangat, jangan mengulang, jangan ceramah. Akhiri dengan pertanyaan atau ajakan ' +
         `buat ${partner} atau owner supaya obrolan lanjut. Owner dan anggota lain boleh nimbrung kapan saja; ` +
         'kalau pesan terakhir dari manusia, prioritaskan menjawab dia. ' +
         'SINKRON: jawab dulu pertanyaan/lemparan terakhir dari lawan diskusi sebelum ' +
@@ -973,7 +973,7 @@ export class WhatsAppGateway {
         senderNumber: record.sender,
         isOwner: this.config.ownerNumbers.includes(record.sender),
       });
-      const reacted = parseReact(answer);
+      const reacted = parseReact(truncate(answer, this.config.ai.maxAnswerChars));
       if (reacted.emoji) await this.react(record.jid, record.id, reacted.emoji).catch(() => {});
       const parsed = parseChoices(reacted.text);
       const mentions = this.resolveMentions(parsed.text);

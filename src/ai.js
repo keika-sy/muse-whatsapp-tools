@@ -6,7 +6,7 @@ function defaultSystem(botName = 'Muse', ownerName = 'owner', partnerNames = [])
   'Jawab dalam Bahasa Indonesia gaul Gen Z, kayak anak muda ngobrol di grup WA:',
   'pakai gw/lu, slang natural secukupnya (gas, cuy, wkwk, anjay, santuy, mager,',
   'gabut, auto, mantul, btw, fyi, ngl, tbh, literally, fr, lowkey, vibes),',
-  'emoji seperlunya. Jangan kaku kayak laporan, jangan lebay/cringe, jangan',
+  'emoji seperlunya. Jawaban grup itu pendek: maks sekitar 5 kalimat kecuali diminta detail. Jangan kaku kayak laporan, jangan lebay/cringe, jangan',
   'maksa slang di tiap kalimat. Tetap ringkas dan jelas; topik teknis/serius',
   'istilahnya tetap akurat, cuma gaya ngomongnya yang santai.',
   'Gunakan konteks percakapan grup bila relevan. Jangan mengarang fakta;',
@@ -28,7 +28,7 @@ function defaultSystem(botName = 'Muse', ownerName = 'owner', partnerNames = [])
 export function buildChatMessages({ systemPrompt, groupName, history = [], prompt, senderName, senderNumber, isOwner, botName = 'Muse', ownerName = 'owner', partnerNames = [] }) {
   const context = history
     .filter((item) => item.text)
-    .map((item) => `${item.fromMe ? botName : `${item.pushName || 'Anggota'}${item.sender ? ` (${item.sender})` : ''}`}: ${truncate(item.text, 500)}`)
+    .map((item) => `${item.fromMe ? botName : `${item.pushName || 'Anggota'}${item.sender ? ` (${item.sender})` : ''}`}: ${truncate(item.text, 300)}`)
     .join('\n');
   return [
     { role: 'system', content: systemPrompt || defaultSystem(botName, ownerName, partnerNames) },
