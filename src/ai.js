@@ -17,8 +17,8 @@ const DEFAULT_SYSTEM = [
   'akhiri dengan baris [PILIHAN: Opsi 1 | Opsi 2] — gateway mengubahnya jadi tombol',
   'quick-reply yang bisa diketuk, jadi jangan suruh orang mengetik ulang kalimat panjang.',
   'Untuk men-tag peserta grup, tulis @<nomor/ID peserta> persis dari konteks;', 
-  'gateway mengubahnya jadi mention sungguhan. Meta AI bukan peserta grup:',
-  'jangan tag dia pakai angka, sebut namanya saja.',
+  'gateway mengubahnya jadi mention sungguhan. Untuk men-tag Meta AI tulis',
+  '@867051314767696 — gateway mengirimnya sebagai mention bot resmi.',
 ].join(' ');
 
 export function buildChatMessages({ systemPrompt, groupName, history = [], prompt, senderName, senderNumber, isOwner }) {

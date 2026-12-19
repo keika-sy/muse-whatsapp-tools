@@ -1,4 +1,10 @@
 import jpeg from 'jpeg-js';
+
+// Meta AI di grup bukan peserta: JID-nya @bot dan mention-nya butuh
+// botMessageSharingInfo + botMetadata (struktur dari klien resmi,
+// dibagikan Keika 19 Des 2026). Tanpa itu tampil "@Unknown user".
+export const META_AI_ID = '867051314767696';
+export const META_AI_JID = `${META_AI_ID}@bot`;
 import {
   assertJid,
   contextInfo,
@@ -640,6 +646,7 @@ export class WhatsAppGateway {
     // bukan peserta grup) dibiarkan teks biasa — mention-nya tampil
     // "@Unknown user" di klien.
     return parseMentionTokens(text).flatMap((token) => {
+      if (token === META_AI_ID) return [META_AI_JID];
       const lid = `${token}@lid`;
       if (this.store.numberForLid(lid)) return [lid];
       if (token.length <= 13) return [`${token}@s.whatsapp.net`];
@@ -654,11 +661,36 @@ export class WhatsAppGateway {
     const mentionJids = mentions.map((mention) =>
       String(mention).includes('@') ? assertJid(mention) : toUserJid(mention),
     );
-    const sent = await sock.sendMessage(
-      target,
-      { text: truncate(String(text), 8000), ...(mentionJids.length ? { mentions: mentionJids } : {}) },
-      { quoted: this.quotedMessage(target, quotedId) },
-    );
+    let sent;
+    if (mentionJids.includes(META_AI_JID)) {
+      const messageId = `3EB0${Math.random().toString(16).slice(2, 10).toUpperCase()}STARFALL${Math.random().toString(16).slice(2, 10).toUpperCase()}`;
+      await sock.relayMessage(target, {
+        extendedTextMessage: {
+          text: truncate(String(text), 8000),
+          previewType: 0,
+          contextInfo: {
+            mentionedJid: mentionJids,
+            botMessageSharingInfo: { forwardScore: 0 },
+          },
+          inviteLinkGroupTypeV2: 0,
+        },
+        messageContextInfo: {
+          botMetadata: {
+            botRenderingConfigMetadata: {
+              bloksVersioningId: 'bfab92aa51d8d5ac9d99d0b0c952548d133f8a75aec2cf0d79e7b814be1aa7ba',
+              pixelDensity: 2.625,
+            },
+          },
+        },
+      }, { messageId });
+      sent = { key: { id: messageId } };
+    } else {
+      sent = await sock.sendMessage(
+        target,
+        { text: truncate(String(text), 8000), ...(mentionJids.length ? { mentions: mentionJids } : {}) },
+        { quoted: this.quotedMessage(target, quotedId) },
+      );
+    }
     const record = {
       id: sent?.key?.id || '',
       jid: target,

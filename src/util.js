@@ -18,7 +18,7 @@ export function isGroupJid(jid) {
 
 export function assertJid(jid) {
   const raw = String(jid || '').trim();
-  if (!/^[\w.-]+@(g\.us|s\.whatsapp\.net|lid)$/.test(raw)) {
+  if (!/^[\w.-]+@(g\.us|s\.whatsapp\.net|lid|bot)$/.test(raw)) {
     throw new Error(`JID tidak valid: ${jid}`);
   }
   return raw;
