@@ -92,3 +92,17 @@ export function truncate(text, max = 4000) {
   const raw = String(text || '');
   return raw.length > max ? `${raw.slice(0, max)}…` : raw;
 }
+
+/**
+ * Penanda pilihan di akhir jawaban AI: [PILIHAN: Label 1 | Label 2]
+ * Gateway mengubahnya jadi tombol quick-reply WhatsApp (maks 3).
+ * Ketukan tombol masuk lagi sebagai pesan teks berisi labelnya.
+ */
+export function parseChoices(text) {
+  const raw = String(text || '');
+  const match = raw.match(/\[PILIHAN:\s*([^\]]+)\]\s*$/i);
+  if (!match) return { text: raw, choices: [] };
+  const choices = match[1].split('|').map((c) => c.trim()).filter(Boolean).slice(0, 3);
+  if (!choices.length) return { text: raw, choices: [] };
+  return { text: raw.slice(0, match.index).trimEnd(), choices };
+}

@@ -9,7 +9,7 @@ import { detectAiTrigger, parseCommand } from '../src/commands.js';
 import { handleRpc } from '../src/mcp.js';
 import { Store } from '../src/store.js';
 import { listTools } from '../src/tools.js';
-import { extractText, senderNumber } from '../src/util.js';
+import { extractText, senderNumber, parseChoices } from '../src/util.js';
 
 test('parseCommand membedakan perintah kendali dan pertanyaan', () => {
   assert.deepEqual(parseCommand('.muse on'), { name: 'on', arg: '' });
@@ -92,6 +92,14 @@ test('mode ngobrol: AI lain jadi lawan diskusi, command bot tetap dilewati', () 
   assert.equal(detectAiTrigger({ ...base, text: 'Qandy cek spek VM kamu', senderNumber: '628999', isOwner: true }).trigger, false);
   assert.deepEqual(parseCommand('.muse ngobrol teknologi masa depan'), { name: 'ngobrol', arg: 'teknologi masa depan' });
   assert.deepEqual(parseCommand('.muse stop'), { name: 'stop', arg: '' });
+});
+
+test('parseChoices mengubah penanda pilihan jadi tombol', () => {
+  const parsed = parseChoices('Lanjut pull sekarang?\n[PILIHAN: Setuju, lanjut | Nanti saja]');
+  assert.equal(parsed.text, 'Lanjut pull sekarang?');
+  assert.deepEqual(parsed.choices, ['Setuju, lanjut', 'Nanti saja']);
+  assert.deepEqual(parseChoices('jawaban biasa').choices, []);
+  assert.equal(parseChoices('x [PILIHAN: a|b|c|d]').choices.length, 3);
 });
 
 test('senderNumber mengutamakan nomor asli di balik LID', () => {

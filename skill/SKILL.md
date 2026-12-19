@@ -8,7 +8,7 @@ description: Control Keika's paired WhatsApp account in many groups via the muse
 Project: `~/workspace/projects/muse-whatsapp-tools` (README.md there is the
 full guide). One WhatsApp account paired via Baileys (`@itsliaaa/baileys`)
 sits in groups as a normal member; the gateway exposes a localhost HTTP API
-(token in `data/api-token.txt`), an MCP server (`src/mcp.js`, 20 `wa_*`
+(token in `data/api-token.txt`), an MCP server (`src/mcp.js`, 21 `wa_*`
 tools), and a CLI (`src/cli.js`).
 
 ## Use

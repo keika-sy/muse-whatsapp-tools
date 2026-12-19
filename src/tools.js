@@ -46,6 +46,15 @@ export const TOOLS = [
       ptt: { type: 'boolean', description: 'Audio sebagai voice note' },
     }, ['jid', 'type', 'url'],
     (api, args) => api('POST', '/send-media', args)),
+  tool('wa_send_buttons', 'Kirim pesan dengan tombol quick-reply (maks 3 pilihan). Ketukan tombol masuk lagi sebagai pesan teks berisi labelnya — cocok untuk persetujuan/pilihan owner.',
+    {
+      jid: jidProp,
+      text: { type: 'string' },
+      choices: { type: 'array', items: { type: 'string' }, description: 'Label tombol, maks 3, singkat' },
+      footer: { type: 'string' },
+      quotedId: { type: 'string' },
+    }, ['jid', 'text', 'choices'],
+    (api, args) => api('POST', '/send-buttons', args)),
   tool('wa_broadcast', 'Kirim teks yang sama ke banyak grup/chat berurutan dengan jeda. Butuh confirm: true.',
     {
       jids: { type: 'array', items: { type: 'string' } },

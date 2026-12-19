@@ -79,6 +79,8 @@ export function createApiServer({ gateway, store, config }) {
     ['POST', /^\/send$/, async (body) =>
       gateway.sendText(body.jid, body.text, { mentions: body.mentions || [], quotedId: body.quotedId || '' })],
     ['POST', /^\/send-media$/, async (body) => gateway.sendMedia(body.jid, body)],
+    ['POST', /^\/send-buttons$/, async (body) =>
+      gateway.sendButtons(body.jid, body.text, body.choices, { footer: body.footer, quotedId: body.quotedId || '' })],
     ['POST', /^\/broadcast$/, async (body) => {
       if (body.confirm !== true) {
         throw Object.assign(new Error('Broadcast butuh confirm: true'), { statusCode: 400 });

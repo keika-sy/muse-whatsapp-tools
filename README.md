@@ -133,6 +133,13 @@ berhenti sendiri. Owner dan anggota lain boleh nimbrung kapan saja —
 pesan manusia diprioritaskan. `.muse stop` menghentikan kapan pun.
 Anti-dobel tetap berlaku di luar sesi ini.
 
+**Quick-reply:** kalau jawaban Muse menawarkan pilihan/persetujuan,
+gateway mengubah penanda `[PILIHAN: A | B]` di akhir jawaban jadi tombol
+WhatsApp (maks 3) — owner tinggal ketuk, tidak perlu mengetik ulang
+kalimat persetujuan panjang. Ketukan masuk lagi sebagai pesan teks berisi
+labelnya. Bisa juga dikirim manual via `wa_send_buttons`/CLI `buttons`.
+Catatan: sebagian klien (WA Beta) hanya menampilkan fallback teks.
+
 **Akses penuh owner:** pesan owner di grup ditandai gateway sebagai
 trusted — Muse boleh memakai tools dan mengerjakan perintahnya
 sungguhan (cek spek VM, status service, dsb.) lalu melaporkan di grup.
@@ -174,8 +181,9 @@ MCP Muse:
 }
 ```
 
-Tools yang tersedia (20): `wa_status`, `wa_list_groups`, `wa_group_info`,
-`wa_get_messages`, `wa_search_messages`, `wa_send_text`, `wa_send_media`,
+Tools yang tersedia (21): `wa_status`, `wa_list_groups`, `wa_group_info`,
+`wa_get_messages`, `wa_search_messages`, `wa_send_text`, `wa_send_buttons`
+(tombol quick-reply), `wa_send_media`,
 `wa_broadcast`, `wa_react`, `wa_delete_message`, `wa_edit_message`,
 `wa_mark_read`, `wa_presence`, `wa_group_participants`, `wa_group_update`
 (termasuk nyala-matikan AI grup), `wa_group_invite`, `wa_create_group`,

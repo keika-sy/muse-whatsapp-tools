@@ -10,6 +10,7 @@ import {
   sleep,
   toUserJid,
   truncate,
+  parseChoices,
 } from './util.js';
 import { detectAiTrigger, parseCommand } from './commands.js';
 
@@ -540,7 +541,13 @@ export class WhatsAppGateway {
         senderNumber: record.sender,
         isOwner: this.config.ownerNumbers.includes(record.sender),
       });
-      await this.sendText(record.jid, answer, { quotedId: record.id });
+      const parsed = parseChoices(answer);
+      if (parsed.choices.length) {
+        await this.sendButtons(record.jid, parsed.text, parsed.choices, { quotedId: record.id })
+          .catch(() => this.sendText(record.jid, answer, { quotedId: record.id }));
+      } else {
+        await this.sendText(record.jid, answer, { quotedId: record.id });
+      }
       const session = this.store.groupSettings(record.jid).ngobrol;
       if (session) {
         session.turns += 1;
@@ -651,6 +658,36 @@ export class WhatsAppGateway {
     };
     if (record.id) this.store.addMessage(record);
     return { id: record.id, jid: target };
+  }
+
+  /** Tombol quick-reply: ketukan masuk lagi sebagai pesan teks berisi label. */
+  async sendButtons(jid, text, choices, { footer = 'Ketuk salah satu', quotedId = '' } = {}) {
+    const sock = this.ensureConnected();
+    const target = assertJid(jid);
+    const labels = (choices || []).map((c) => String(c).trim()).filter(Boolean).slice(0, 3);
+    if (!labels.length) throw new Error('Pilihan tombol kosong');
+    const sent = await sock.sendMessage(
+      target,
+      {
+        text: truncate(String(text || ''), 8000),
+        footer,
+        buttons: labels.map((label, i) => ({
+          buttonId: `choice:${i}:${label}`,
+          buttonText: { displayText: truncate(label, 40) },
+          type: 1,
+        })),
+        headerType: 1,
+      },
+      { quoted: this.quotedMessage(target, quotedId) },
+    );
+    const record = {
+      id: sent?.key?.id || '', jid: target, isGroup: isGroupJid(target), fromMe: true,
+      sender: numberFromJid(this.me || ''), participant: null, pushName: 'Keya',
+      type: 'buttonsMessage', text: String(text || ''), mentionedJids: [],
+      quotedParticipant: '', quotedId, timestamp: Math.floor(Date.now() / 1000),
+    };
+    if (record.id) this.store.addMessage(record);
+    return { id: record.id, jid: target, choices: labels };
   }
 
   async sendMedia(jid, { type, url, caption = '', fileName = '', mimetype = '', ptt = false }) {
