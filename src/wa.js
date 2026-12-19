@@ -248,6 +248,7 @@ export class WhatsAppGateway {
     if (msg.key.remoteJid === 'status@broadcast') return;
     const record = this.normalize(msg);
     this.store.addMessage(record);
+    this.store.learnLid(record.participant, record.sender);
     this.rawMessages.set(record.id, msg);
     if (this.rawMessages.size > 500) {
       this.rawMessages.delete(this.rawMessages.keys().next().value);
@@ -277,6 +278,7 @@ export class WhatsAppGateway {
       otherAiNames: this.config.otherAiNames,
       isOwner,
       ngobrolActive: Boolean(session),
+      quotedNumber: this.store.numberForLid(record.quotedParticipant),
     });
     if (!detected.trigger) return;
     const fromPartnerAi = this.config.ignoreNumbers.includes(record.sender);

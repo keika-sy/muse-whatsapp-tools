@@ -10,7 +10,7 @@ export class Store {
   constructor(file, { capPerChat = 300 } = {}) {
     this.file = file;
     this.capPerChat = capPerChat;
-    this.data = { messages: {}, groups: {} };
+    this.data = { messages: {}, groups: {}, lidMap: {} };
     this.saveTimer = null;
     if (fs.existsSync(file)) {
       try {
@@ -18,6 +18,7 @@ export class Store {
         if (parsed && typeof parsed === 'object') {
           this.data.messages = parsed.messages || {};
           this.data.groups = parsed.groups || {};
+          this.data.lidMap = parsed.lidMap || {};
         }
       } catch {
         // File rusak: mulai bersih, jangan timpa diam-diam tanpa jejak.
@@ -34,6 +35,17 @@ export class Store {
       fs.writeFileSync(tmp, JSON.stringify(this.data));
       fs.renameSync(tmp, this.file);
     }, 150);
+  }
+
+  learnLid(participant, number) {
+    if (!participant || !String(participant).endsWith('@lid') || !number) return;
+    if (this.data.lidMap[participant] === number) return;
+    this.data.lidMap[participant] = number;
+    this.save();
+  }
+
+  numberForLid(participant) {
+    return this.data.lidMap[participant] || '';
   }
 
   addMessage(record) {

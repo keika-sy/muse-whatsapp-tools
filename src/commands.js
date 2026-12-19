@@ -24,7 +24,7 @@ export function parseCommand(text) {
  * - pesan membalas (quote) pesan bot
  * Grup yang AI-nya mati tidak pernah dibalas otomatis.
  */
-export function detectAiTrigger({ text, mentionedJids = [], botJids = [], quotedParticipant = '', aiEnabled = false, mode = 'always', senderNumber = '', ignoreNumbers = [], ownNames = [], otherAiNames = [], isOwner = false, ngobrolActive = false }) {
+export function detectAiTrigger({ text, mentionedJids = [], botJids = [], quotedParticipant = '', aiEnabled = false, mode = 'always', senderNumber = '', ignoreNumbers = [], ownNames = [], otherAiNames = [], isOwner = false, ngobrolActive = false, quotedNumber = '' }) {
   const command = parseCommand(text);
   if (command?.name === 'ask') {
     return { trigger: aiEnabled, via: 'prefix', prompt: command.arg };
@@ -39,6 +39,12 @@ export function detectAiTrigger({ text, mentionedJids = [], botJids = [], quoted
   const named = (names) => names.some((name) =>
     new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(plainText));
   const ownNamed = named(ownNames);
+  // Manusia me-quote pesan AI lain: itu ditujukan ke AI itu, bukan kita —
+  // berlaku juga untuk owner dan sesi ngobrol (insiden "Lu git pull dulu"
+  // yang dikutip dari Qandy tapi Keya ikut menjawab, 19 Des 2026).
+  if (quotedNumber && ignoreNumbers.includes(quotedNumber) && !ownNamed) {
+    return { trigger: false, via: null, prompt: '' };
+  }
   // Sesi ngobrol yang disengaja owner: AI lain memang lawan diskusi,
   // anti-dobel dilonggarkan (tempo dan batas giliran diatur gateway).
   if (ngobrolActive) {
