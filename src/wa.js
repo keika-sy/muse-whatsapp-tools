@@ -690,7 +690,7 @@ export class WhatsAppGateway {
     return { id: record.id, jid: target, choices: labels };
   }
 
-  async sendMedia(jid, { type, url, base64 = '', caption = '', fileName = '', mimetype = '', ptt = false }) {
+  async sendMedia(jid, { type, url, base64 = '', thumbnailBase64 = '', caption = '', fileName = '', mimetype = '', ptt = false }) {
     const sock = this.ensureConnected();
     const target = assertJid(jid);
     if (base64) {
@@ -699,7 +699,11 @@ export class WhatsAppGateway {
       if (!buffer.length) throw new Error('Base64 media kosong');
       if (buffer.length > 16 * 1024 * 1024) throw new Error('Media melebihi 16 MB');
       const content = {
-        image: { image: buffer, caption },
+        image: {
+          image: buffer, caption,
+          mimetype: mimetype || 'image/jpeg',
+          ...(thumbnailBase64 ? { jpegThumbnail: Buffer.from(String(thumbnailBase64), 'base64') } : {}),
+        },
         video: { video: buffer, caption },
         audio: { audio: buffer, mimetype: mimetype || 'audio/mpeg', ptt: Boolean(ptt) },
         document: {
