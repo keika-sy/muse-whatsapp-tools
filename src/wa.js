@@ -921,7 +921,7 @@ export class WhatsAppGateway {
             : makeJpegThumbnail(buffer),
         },
         video: { video: buffer, caption },
-        audio: { audio: buffer, mimetype: mimetype || 'audio/mpeg', ptt: Boolean(ptt) },
+        audio: { audio: buffer, mimetype: mimetype || (ptt ? 'audio/ogg; codecs=opus' : 'audio/mpeg'), ptt: Boolean(ptt) },
         sticker: { sticker: buffer },
         document: {
           document: buffer,

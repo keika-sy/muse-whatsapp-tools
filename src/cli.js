@@ -55,6 +55,7 @@ async function main() {
         jid: rest[0], type, base64: data.toString('base64'), thumbnailBase64,
         caption: args.filter((a) => a !== '--ptt' && a !== '--stiker').join(' '),
         ptt: args.includes('--ptt'),
+        mimetype: ext === 'ogg' || ext === 'opus' ? 'audio/ogg; codecs=opus' : ext === 'mp3' ? 'audio/mpeg' : '',
         fileName: String(rest[1]).split('/').pop(),
       }));
     }
