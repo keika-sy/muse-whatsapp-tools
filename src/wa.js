@@ -1,3 +1,5 @@
+import fs from 'node:fs';
+import path from 'node:path';
 import jpeg from 'jpeg-js';
 
 // Meta AI di grup bukan peserta: JID-nya @bot dan mention-nya butuh
@@ -286,6 +288,26 @@ export class WhatsAppGateway {
     ].join('\n');
   }
 
+  async downloadIncomingMedia(msg, record) {
+    const baileys = await import('@itsliaaa/baileys');
+    const buffer = await baileys.downloadMediaMessage(msg, 'buffer', {}, {
+      logger: this.log,
+      reuploadRequest: this.sock?.updateMediaMessage,
+    });
+    if (!buffer?.length || buffer.length > 16 * 1024 * 1024) return;
+    const ext = { imageMessage: 'jpg', audioMessage: 'ogg', videoMessage: 'mp4', stickerMessage: 'webp', documentMessage: 'bin' }[record.type] || 'bin';
+    const dir = path.join(this.config.dataDir, 'media');
+    fs.mkdirSync(dir, { recursive: true });
+    const file = path.join(dir, `${record.id}.${ext}`);
+    fs.writeFileSync(file, buffer);
+    record.mediaPath = file;
+    // Bersihkan media lama (>200 berkas) supaya disk tidak penuh.
+    const files = fs.readdirSync(dir).sort();
+    for (const old of files.slice(0, Math.max(0, files.length - 200))) {
+      fs.rmSync(path.join(dir, old), { force: true });
+    }
+  }
+
   async handleMessage(msg) {
     if (!msg?.message || !msg.key?.remoteJid) return;
     if (msg.key.remoteJid === 'status@broadcast') return;
@@ -296,7 +318,20 @@ export class WhatsAppGateway {
     if (this.rawMessages.size > 500) {
       this.rawMessages.delete(this.rawMessages.keys().next().value);
     }
-    if (record.fromMe || !record.text) return;
+    if (record.fromMe) return;
+    if (['imageMessage', 'audioMessage', 'videoMessage', 'stickerMessage', 'documentMessage'].includes(record.type)) {
+      await this.downloadIncomingMedia(msg, record).catch((e) => this.log.error('[media] unduh:', e.message));
+      if (!record.text) {
+        const label = { imageMessage: 'gambar', audioMessage: 'voice note', videoMessage: 'video', stickerMessage: 'stiker', documentMessage: 'dokumen' }[record.type];
+        record.text = `[mengirim ${label}]`;
+      }
+      if (record.mediaPath) {
+        record.text += `\n[MEDIA MASUK: ${record.type} tersimpan di gateway VPS path ${record.mediaPath} — ` +
+          'ambil berkasnya (scp dari VPS) lalu lihat gambarnya / transkrip audionya sebelum menjawab; ' +
+          'jangan mengaku tidak bisa melihat/mendengar sebelum mencoba]';
+      }
+    }
+    if (!record.text) return;
     if (record.isGroup && this.store.groupSettings(record.jid).moderation
       && !this.config.ownerNumbers.includes(record.sender)
       && !this.config.ignoreNumbers.includes(record.sender)
