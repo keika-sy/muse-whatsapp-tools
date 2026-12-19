@@ -26,7 +26,7 @@ const DEFAULT_SYSTEM = [
 export function buildChatMessages({ systemPrompt, groupName, history = [], prompt, senderName, senderNumber, isOwner }) {
   const context = history
     .filter((item) => item.text)
-    .map((item) => `${item.fromMe ? 'Keya' : item.pushName || item.sender || 'Anggota'}: ${truncate(item.text, 500)}`)
+    .map((item) => `${item.fromMe ? 'Keya' : `${item.pushName || 'Anggota'} (${item.sender || '?'})`}: ${truncate(item.text, 500)}`)
     .join('\n');
   return [
     { role: 'system', content: systemPrompt || DEFAULT_SYSTEM },

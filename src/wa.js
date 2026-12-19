@@ -294,7 +294,10 @@ export class WhatsAppGateway {
         `. Ini giliran ke-${session.turns + 1} dari ${session.maxTurns}. ` +
         'Balas singkat 2-4 kalimat, hangat, jangan mengulang. Akhiri dengan pertanyaan atau ajakan ' +
         `buat ${partner} atau owner supaya obrolan lanjut. Owner dan anggota lain boleh nimbrung kapan saja; ` +
-        'kalau pesan terakhir dari manusia, prioritaskan menjawab dia.]',
+        'kalau pesan terakhir dari manusia, prioritaskan menjawab dia. ' +
+        'SINKRON: jawab dulu pertanyaan/lemparan terakhir dari lawan diskusi sebelum ' +
+        'melempar pertanyaan baru; jangan mengulang pertanyaan yang sudah dijawab dan ' +
+        'jangan mengganti topik sendiri. Satu giliran satu lemparan.]',
       `${senderName}: ${prompt}`,
     ].join('\n');
   }
