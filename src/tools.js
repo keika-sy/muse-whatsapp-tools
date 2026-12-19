@@ -56,6 +56,15 @@ export const TOOLS = [
       quotedId: { type: 'string' },
     }, ['jid', 'text', 'choices'],
     (api, args) => api('POST', '/send-buttons', args)),
+  tool('wa_send_poll', 'Kirim polling native WhatsApp (minimal 2 pilihan, selectableCount default 1).',
+    {
+      jid: jidProp,
+      name: { type: 'string', description: 'Pertanyaan polling' },
+      values: { type: 'array', items: { type: 'string' }, description: 'Pilihan polling, minimal 2' },
+      selectableCount: { type: 'number' },
+      quotedId: { type: 'string' },
+    }, ['jid', 'name', 'values'],
+    (api, args) => api('POST', '/send-poll', args)),
   tool('wa_broadcast', 'Kirim teks yang sama ke banyak grup/chat berurutan dengan jeda. Butuh confirm: true.',
     {
       jids: { type: 'array', items: { type: 'string' } },

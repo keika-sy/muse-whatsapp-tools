@@ -6,6 +6,7 @@
   "dependencies": {
     "@hapi/boom": "^10.0.1",
     "@itsliaaa/baileys": "^0.5.6",
+    "jpeg-js": "^0.4.4",
     "pino": "^10.4.0",
     "qrcode-terminal": "^0.12.0"
   },
@@ -23,5 +24,5 @@
     "test": "node --test"
   },
   "type": "module",
-  "version": "0.4.1"
+  "version": "0.5.0"
 }

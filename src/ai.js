@@ -48,7 +48,20 @@ export class AiClient {
     return Boolean(this.config.baseUrl && this.config.model);
   }
 
-  async ask({ groupName, history, prompt, senderName, senderNumber, isOwner }) {
+  async ask(args) {
+    const started = Date.now();
+    try {
+      return await this.askOnce(args);
+    } catch (error) {
+      // Ulangi sekali hanya untuk kegagalan cepat (koneksi putus/5xx);
+      // timeout panjang tidak diulang supaya grup tidak menunggu dobel.
+      if (Date.now() - started > 15_000) throw error;
+      await new Promise((resolve) => setTimeout(resolve, 2000));
+      return this.askOnce(args);
+    }
+  }
+
+  async askOnce({ groupName, history, prompt, senderName, senderNumber, isOwner }) {
     if (!this.enabled) throw new Error('AI belum dikonfigurasi (AI_BASE_URL/AI_MODEL kosong)');
     const controller = new AbortController();
     // Mode langsung ke Muse: jawaban datang lewat antrean muse-bridge,

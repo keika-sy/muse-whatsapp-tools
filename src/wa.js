@@ -1,3 +1,4 @@
+import jpeg from 'jpeg-js';
 import {
   assertJid,
   contextInfo,
@@ -690,6 +691,29 @@ export class WhatsAppGateway {
     return { id: record.id, jid: target, choices: labels };
   }
 
+  /** Polling native WhatsApp: satu pilihan (selectableCount default 1). */
+  async sendPoll(jid, name, values, { selectableCount = 1, quotedId = '' } = {}) {
+    const sock = this.ensureConnected();
+    const target = assertJid(jid);
+    const question = String(name || '').trim();
+    const options = (values || []).map((v) => String(v).trim()).filter(Boolean).slice(0, 12);
+    if (!question) throw new Error('Pertanyaan polling kosong');
+    if (options.length < 2) throw new Error('Polling butuh minimal 2 pilihan');
+    const sent = await sock.sendMessage(
+      target,
+      { poll: { name: truncate(question, 255), values: options.map((o) => truncate(o, 100)), selectableCount: Math.max(1, Math.min(Number(selectableCount) || 1, options.length)) } },
+      { quoted: this.quotedMessage(target, quotedId) },
+    );
+    const record = {
+      id: sent?.key?.id || '', jid: target, isGroup: isGroupJid(target), fromMe: true,
+      sender: numberFromJid(this.me || ''), participant: null, pushName: 'Keya',
+      type: 'pollCreationMessage', text: question, mentionedJids: [],
+      quotedParticipant: '', quotedId, timestamp: Math.floor(Date.now() / 1000),
+    };
+    if (record.id) this.store.addMessage(record);
+    return { id: record.id, jid: target, name: question, values: options };
+  }
+
   async sendMedia(jid, { type, url, base64 = '', thumbnailBase64 = '', caption = '', fileName = '', mimetype = '', ptt = false }) {
     const sock = this.ensureConnected();
     const target = assertJid(jid);
@@ -702,7 +726,9 @@ export class WhatsAppGateway {
         image: {
           image: buffer, caption,
           mimetype: mimetype || 'image/jpeg',
-          ...(thumbnailBase64 ? { jpegThumbnail: Buffer.from(String(thumbnailBase64), 'base64') } : {}),
+          jpegThumbnail: thumbnailBase64
+            ? Buffer.from(String(thumbnailBase64), 'base64')
+            : makeJpegThumbnail(buffer),
         },
         video: { video: buffer, caption },
         audio: { audio: buffer, mimetype: mimetype || 'audio/mpeg', ptt: Boolean(ptt) },
@@ -887,5 +913,28 @@ export class WhatsAppGateway {
     const normalized = normalizeNumber(number);
     const [result] = await sock.onWhatsApp(normalized);
     return { number: normalized, exists: Boolean(result?.exists), jid: result?.jid || null };
+  }
+}
+
+/** Thumbnail JPEG 72px murni JS: tanpa ini sebagian klien membuang gambar. */
+export function makeJpegThumbnail(buffer, maxSize = 72) {
+  try {
+    const { width, height, data } = jpeg.decode(buffer, { useTArray: true });
+    const scale = Math.min(1, maxSize / Math.max(width, height));
+    const tw = Math.max(1, Math.round(width * scale));
+    const th = Math.max(1, Math.round(height * scale));
+    const out = new Uint8Array(tw * th * 4);
+    for (let y = 0; y < th; y += 1) {
+      for (let x = 0; x < tw; x += 1) {
+        const sx = Math.min(width - 1, Math.floor(x / scale));
+        const sy = Math.min(height - 1, Math.floor(y / scale));
+        const si = (sy * width + sx) * 4;
+        const di = (y * tw + x) * 4;
+        out[di] = data[si]; out[di + 1] = data[si + 1]; out[di + 2] = data[si + 2]; out[di + 3] = 255;
+      }
+    }
+    return jpeg.encode({ width: tw, height: th, data: out }, 60).data;
+  } catch {
+    return undefined;
   }
 }

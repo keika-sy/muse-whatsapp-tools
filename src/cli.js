@@ -9,6 +9,7 @@ const HELP = `muse-wa — kendali WhatsApp terpairing dari terminal
   muse-wa messages <jid> [limit]
   muse-wa search <kata...>
   muse-wa send <jid> <teks...>\n  muse-wa media-file <jid> <path> [caption...]\n  muse-wa buttons <jid> "<teks>" "<Pilihan 1|Pilihan 2>"
+  muse-wa poll <jid> "<pertanyaan>" "<Pilihan 1|Pilihan 2>"
   muse-wa broadcast --to <jid1,jid2> --confirm <teks...>
   muse-wa ai-on <groupJid> | ai-off <groupJid> | ai-panggil <groupJid>\n  muse-wa ngobrol <groupJid> [topik...] | ngobrol-stop <groupJid>
   muse-wa invite <groupJid>
@@ -57,6 +58,10 @@ async function main() {
     case 'buttons':
       return print(await api('POST', '/send-buttons', {
         jid: rest[0], text: rest[1], choices: String(rest[2] || '').split('|').map((c) => c.trim()).filter(Boolean),
+      }));
+    case 'poll':
+      return print(await api('POST', '/send-poll', {
+        jid: rest[0], name: rest[1], values: String(rest[2] || '').split('|').map((c) => c.trim()).filter(Boolean),
       }));
     case 'broadcast': {
       const toIndex = rest.indexOf('--to');

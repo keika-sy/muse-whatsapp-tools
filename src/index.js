@@ -5,6 +5,11 @@ import { loadConfig } from './config.js';
 import { Store } from './store.js';
 import { WhatsAppGateway } from './wa.js';
 
+// Satu error socket/undici jangan membunuh gateway: catat, tetap hidup.
+// systemd tetap jadi pengaman terakhir kalau proses benar-benar macet.
+process.on('uncaughtException', (error) => console.error('[app] uncaughtException:', error?.message || error));
+process.on('unhandledRejection', (error) => console.error('[app] unhandledRejection:', error?.message || error));
+
 const config = loadConfig();
 const store = new Store(config.storeFile);
 const ai = new AiClient(config.ai);

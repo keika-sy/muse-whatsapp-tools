@@ -94,6 +94,16 @@ test('mode ngobrol: AI lain jadi lawan diskusi, command bot tetap dilewati', () 
   assert.deepEqual(parseCommand('.muse stop'), { name: 'stop', arg: '' });
 });
 
+test('makeJpegThumbnail membuat thumbnail JPEG kecil', async () => {
+  const { makeJpegThumbnail } = await import('../src/wa.js');
+  const jpeg = (await import('jpeg-js')).default;
+  const data = new Uint8Array(200 * 100 * 4).fill(200);
+  const encoded = jpeg.encode({ width: 200, height: 100, data }, 80).data;
+  const thumb = makeJpegThumbnail(Buffer.from(encoded));
+  assert.ok(thumb && thumb.length > 0);
+  assert.equal(makeJpegThumbnail(Buffer.from('bukan jpeg')), undefined);
+});
+
 test('parseChoices mengubah penanda pilihan jadi tombol', () => {
   const parsed = parseChoices('Lanjut pull sekarang?\n[PILIHAN: Setuju, lanjut | Nanti saja]');
   assert.equal(parsed.text, 'Lanjut pull sekarang?');
