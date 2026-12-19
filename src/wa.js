@@ -355,6 +355,39 @@ export class WhatsAppGateway {
     }
 
     const isOwner = this.config.ownerNumbers.includes(record.sender);
+    if (record.isGroup && !isOwner) {
+      const cfgXp = this.store.groupSettings(record.jid);
+      const xp = { ...(cfgXp.xp || {}) };
+      xp[record.sender] = (xp[record.sender] || 0) + 1;
+      this.store.setGroupSetting(record.jid, { xp });
+      if (cfgXp.moderation) {
+        this.flood = this.flood || new Map();
+        const key = `${record.jid}:${record.sender}`;
+        const now = Date.now();
+        const hits = (this.flood.get(key) || []).filter((t) => now - t < 10_000);
+        hits.push(now);
+        this.flood.set(key, hits);
+        if (hits.length > 6) {
+          await this.deleteMessage(record.jid, record.id, { participant: record.participant }).catch(() => {});
+          if (hits.length === 7) {
+            await this.sendText(record.jid,
+              `⚠️ @${record.sender} santuy cuy, jangan flood. Pesan beruntun gw hapus ya.`,
+              { mentions: [record.sender] }).catch(() => {});
+          }
+          return;
+        }
+      }
+      const quiz = cfgXp.quiz;
+      if (quiz && record.text && record.text.trim().toLowerCase() === quiz.answer.toLowerCase()) {
+        const xp2 = { ...(this.store.groupSettings(record.jid).xp || {}) };
+        xp2[record.sender] = (xp2[record.sender] || 0) + 10;
+        this.store.setGroupSetting(record.jid, { quiz: null, xp: xp2 });
+        await this.sendText(record.jid,
+          `🎉 *Bener cuy!* @${record.sender} jawab "${quiz.answer}" paling cepat. +10 XP, total ${xp2[record.sender]} XP.`,
+          { mentions: [record.sender], quotedId: record.id });
+        return;
+      }
+    }
     const pluginMatch = String(record.text || '').trim().match(/^[.!]([a-z0-9_-]+)\b/i);
     if (pluginMatch && record.isGroup) {
       const plugins = this.store.groupSettings(record.jid).plugins || {};
@@ -473,7 +506,17 @@ export class WhatsAppGateway {
   }
 
   async onParticipantsUpdate({ id, participants, action }) {
-    if (action !== 'add' || !this.store.groupSettings(id).welcome) return;
+    const cfg = this.store.groupSettings(id);
+    if (action === 'remove' && cfg.goodbye) {
+      const mentions = participants.filter((jid) => jid.endsWith('@s.whatsapp.net'));
+      if (mentions.length) {
+        await this.sendText(id,
+          `👋 ${mentions.map((j) => `@${j.split('@')[0]}`).join(' ')} cabut dari grup. Sampai jumpa, jangan kangen-kangen amat ya cuy.`,
+          { mentions }).catch(() => {});
+      }
+      return;
+    }
+    if (action !== 'add' || !cfg.welcome) return;
     const mentions = participants.filter((jid) => jid.endsWith('@s.whatsapp.net'));
     if (!mentions.length) return;
     const names = mentions.map((jid) => `@${jid.split('@')[0]}`).join(' ');
@@ -635,6 +678,60 @@ export class WhatsAppGateway {
       const on = command.arg.toLowerCase() !== 'off';
       this.store.setGroupSetting(record.jid, { moderation: on });
       await reply(on ? '*🛡️ Moderasi ON*\n\nLink dari non-admin gw hapus + tegur.' : '*🛡️ Moderasi OFF*');
+      return;
+    }
+    if (command.name === 'level') {
+      const xp = this.store.groupSettings(record.jid).xp || {};
+      const top = Object.entries(xp).sort((a, b) => b[1] - a[1]).slice(0, 10);
+      await reply(top.length
+        ? `*🏆 Level grup*\n\n${top.map(([n, v], i) => `• ${i + 1}. @${n} — Lv ${Math.floor(Math.sqrt(v / 10)) + 1} (${v} XP)`).join('\n')}`
+        : 'Belum ada XP tercatat. Ngobrol dulu cuy, tiap pesan +1 XP, menang kuis +10.');
+      return;
+    }
+    if (command.name === 'kuis') {
+      const bank = [
+        ['Ibu kota Australia apa?', 'Canberra'], ['Planet terdekat dari Matahari?', 'Merkurius'],
+        ['Hewan mamalia terbesar di dunia?', 'Paus biru'], ['Simbol kimia emas apa?', 'Au'],
+        ['Berapa sisi segitiga?', '3'], ['Bahasa resmi Brasil apa?', 'Portugis'],
+        ['Gunung tertinggi di dunia?', 'Everest'], ['Organ pemompa darah manusia?', 'Jantung'],
+        ['Mata uang Jepang apa?', 'Yen'], ['Berapa menit dalam 2 jam?', '120'],
+      ];
+      const [q, a] = bank[Math.floor(Math.random() * bank.length)];
+      this.store.setGroupSetting(record.jid, { quiz: { question: q, answer: a, at: Date.now() } });
+      await reply(`*🧠 Kuis cepat*\n\n${q}\n\nJawab langsung di grup, yang bener pertama +10 XP cuy!`);
+      return;
+    }
+    if (command.name === 'pin') {
+      if (!record.quotedId) { await reply('Quote pesan yang mau dipin, lalu ketik *.muse pin*'); return; }
+      const sock = this.ensureConnected();
+      await sock.sendMessage(record.jid, {
+        pin: { type: 1, time: 86400 },
+        key: { remoteJid: record.jid, id: record.quotedId, participant: record.quotedParticipant || undefined, fromMe: false },
+      });
+      await reply('*📌 Pesan dipin 24 jam*');
+      return;
+    }
+    if (command.name === 'jadwal') {
+      if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
+      const m = command.arg.match(/^(\d+)\s*(menit|jam)\s+(.+)$/i);
+      if (!m) { await reply('Pakainya: *.muse jadwal 30 menit <pesan>*'); return; }
+      const ms = Number(m[1]) * (m[2].toLowerCase() === 'jam' ? 3600_000 : 60_000);
+      this.store.addReminder({ jid: record.jid, text: m[3], dueAt: Date.now() + ms });
+      await reply(`*🕐 Pesan terjadwal*\n\n"${m[3]}" dikirim ${m[1]} ${m[2]} lagi.`);
+      return;
+    }
+    if (command.name === 'slowmode') {
+      if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
+      const secs = Math.max(0, Number(command.arg) || 0);
+      this.store.setGroupSetting(record.jid, { slowmodeSecs: secs });
+      await reply(secs ? `*🐢 Slowmode ${secs} detik*\n\nJawaban AI per anggota dibatasi.` : '*🐢 Slowmode OFF*');
+      return;
+    }
+    if (command.name === 'goodbye') {
+      if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
+      const on = command.arg.toLowerCase() !== 'off';
+      this.store.setGroupSetting(record.jid, { goodbye: on });
+      await reply(on ? '*👋 Goodbye ON*' : '*👋 Goodbye OFF*');
       return;
     }
     if (command.name === 'statistik') {
