@@ -169,7 +169,7 @@ export class WhatsAppGateway {
       sock.ev.on('messages.reaction', (reactions) => {
         for (const item of reactions || []) {
           const key = item.key || {};
-          const who = numberFromJid(key.participant || key.remoteJid || '');
+          const who = this.store.numberForLid(key.participant) || numberFromJid(key.participant || key.remoteJid || '');
           if (item.reaction?.text === '🤖' && key.id) {
             this.claims = this.claims || new Map();
             if (!this.claims.has(key.id)) this.claims.set(key.id, { who, at: Date.now() });
@@ -667,11 +667,7 @@ export class WhatsAppGateway {
     }
     if (command.name === 'tes-akses') {
       if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
-      await this.answerWithAi(record,
-        'Tes akses penuh owner: jalankan cek ringan sungguhan sekarang (tanggal/waktu sistem, ' +
-        'hostname, dan uptime VM Muse), lalu laporkan hasilnya apa adanya di grup ini. ' +
-        'Kalau kamu tidak bisa memakai tools, bilang terus terang bagian mana yang menghalangi.',
-        { force: true });
+      await this.answerWithAi(record, '[TES-AKSES]', { force: true });
       return;
     }
     if (command.name === 'poll') {
