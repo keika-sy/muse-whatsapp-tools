@@ -1,0 +1,94 @@
+export const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
+
+export function normalizeNumber(value) {
+  return String(value || '').replace(/\D/g, '');
+}
+
+export function toUserJid(value) {
+  const raw = String(value || '').trim();
+  if (raw.endsWith('@s.whatsapp.net') || raw.endsWith('@lid')) return raw;
+  const number = normalizeNumber(raw);
+  if (!number) throw new Error(`Nomor tidak valid: ${value}`);
+  return `${number}@s.whatsapp.net`;
+}
+
+export function isGroupJid(jid) {
+  return String(jid || '').endsWith('@g.us');
+}
+
+export function assertJid(jid) {
+  const raw = String(jid || '').trim();
+  if (!/^[\w.-]+@(g\.us|s\.whatsapp\.net|lid)$/.test(raw)) {
+    throw new Error(`JID tidak valid: ${jid}`);
+  }
+  return raw;
+}
+
+export function numberFromJid(jid) {
+  return normalizeNumber(String(jid || '').split('@')[0].split(':')[0]);
+}
+
+/** Nomor pengirim asli, menangani LID: utamakan participantPn/remoteJidAlt. */
+export function senderNumber(msg) {
+  const key = msg?.key || {};
+  const candidates = [
+    key.participantPn,
+    key.participantAlt,
+    key.participant,
+    key.remoteJidAlt,
+    key.remoteJid,
+  ];
+  for (const candidate of candidates) {
+    if (candidate && String(candidate).endsWith('@s.whatsapp.net')) {
+      return numberFromJid(candidate);
+    }
+  }
+  return numberFromJid(key.participant || key.remoteJid || '');
+}
+
+export function unwrapMessage(message) {
+  let current = message || {};
+  for (let i = 0; i < 5; i += 1) {
+    const inner =
+      current.ephemeralMessage?.message ||
+      current.viewOnceMessage?.message ||
+      current.viewOnceMessageV2?.message ||
+      current.documentWithCaptionMessage?.message;
+    if (!inner) break;
+    current = inner;
+  }
+  return current;
+}
+
+export function extractText(message) {
+  const m = unwrapMessage(message);
+  return (
+    m.conversation ||
+    m.extendedTextMessage?.text ||
+    m.imageMessage?.caption ||
+    m.videoMessage?.caption ||
+    m.documentMessage?.caption ||
+    m.buttonsResponseMessage?.selectedDisplayText ||
+    m.listResponseMessage?.title ||
+    m.templateButtonReplyMessage?.selectedDisplayText ||
+    ''
+  );
+}
+
+export function messageType(message) {
+  const m = unwrapMessage(message);
+  return Object.keys(m)[0] || 'unknown';
+}
+
+export function contextInfo(message) {
+  const m = unwrapMessage(message);
+  for (const value of Object.values(m)) {
+    if (value && typeof value === 'object' && value.contextInfo) return value.contextInfo;
+  }
+  return {};
+}
+
+export function truncate(text, max = 4000) {
+  const raw = String(text || '');
+  return raw.length > max ? `${raw.slice(0, max)}…` : raw;
+}

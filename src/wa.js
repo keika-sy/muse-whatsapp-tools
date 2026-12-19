@@ -1,0 +1,704 @@
+import {
+  assertJid,
+  contextInfo,
+  extractText,
+  isGroupJid,
+  messageType,
+  normalizeNumber,
+  numberFromJid,
+  senderNumber,
+  sleep,
+  toUserJid,
+  truncate,
+} from './util.js';
+import { detectAiTrigger, parseCommand } from './commands.js';
+
+/**
+ * Gateway Baileys: satu akun WhatsApp yang dipairing menjadi "tangan" Muse
+ * di banyak grup sekaligus.
+ *
+ * - Pesan masuk disimpan (store) supaya Muse bisa membaca konteks grup.
+ * - Diskusi otomatis: AI menjawab saat di-mention / dibalas / .muse <tanya>,
+ *   hanya di grup yang dinyalakan owner (.muse on).
+ * - Kendali penuh (kirim, broadcast, kelola anggota, dll) lewat API/MCP/CLI.
+ */
+export class WhatsAppGateway {
+  constructor({ config, store, ai, log = console }) {
+    this.config = config;
+    this.store = store;
+    this.ai = ai;
+    this.log = log;
+    this.sock = null;
+    this.state = config.waDisabled ? 'disabled' : 'idle';
+    this.me = null;
+    this.pairingCode = null;
+    this.lastError = null;
+    this.startedAt = Date.now();
+    this.reconnectAttempts = 0;
+    this.connecting = false;
+    this.rawMessages = new Map(); // id -> pesan mentah (buat quote/react persis)
+    this.aiCooldown = new Map(); // jid -> timestamp jawaban terakhir
+    this.pendingAlways = new Map(); // jid -> {records, timer, firstAt} debounce mode selalu
+    this.aiInFlight = new Set(); // jid yang jawabannya sedang dibuat
+    this.aiRate = new Map(); // sender -> [timestamp pemicu]
+    this.groupNames = new Map();
+  }
+
+  status() {
+    return {
+      state: this.state,
+      connected: this.state === 'open',
+      me: this.me,
+      pairingCode: this.state === 'open' ? null : this.pairingCode,
+      aiConfigured: this.ai.enabled,
+      aiModel: this.ai.enabled ? this.config.ai.model : null,
+      ownerNumbers: this.config.ownerNumbers,
+      uptimeSec: Math.floor((Date.now() - this.startedAt) / 1000),
+      lastError: this.lastError,
+    };
+  }
+
+  botJids() {
+    if (!this.me) return [];
+    const number = numberFromJid(this.me);
+    return [this.me, `${number}@s.whatsapp.net`, this.sock?.user?.lid].filter(Boolean);
+  }
+
+  async start() {
+    if (this.config.waDisabled) {
+      this.log.log('[wa] WA_DISABLED=1 — API jalan tanpa koneksi WhatsApp.');
+      return;
+    }
+    await this.connect();
+  }
+
+  async connect() {
+    if (this.connecting) return;
+    this.connecting = true;
+    try {
+      const baileys = await import('@itsliaaa/baileys');
+      const { default: pino } = await import('pino');
+      const { state, saveCreds } = await baileys.useMultiFileAuthState(this.config.sessionDir);
+
+      let version;
+      try {
+        const latest = await Promise.race([
+          baileys.fetchLatestWaWebVersion({}),
+          sleep(10_000).then(() => { throw new Error('timeout'); }),
+        ]);
+        if (Array.isArray(latest?.version)) version = latest.version;
+      } catch (error) {
+        this.log.log('[wa] fetch versi WA Web gagal, pakai bawaan library:', error.message);
+      }
+
+      const sock = baileys.makeWASocket({
+        auth: state,
+        logger: pino({ level: 'silent' }),
+        // Identitas perangkat harus tuple OS/Browser yang dikenal WhatsApp;
+        // nama bebas di posisi OS membuat pairing code ditolak di HP
+        // ("Couldn't link device", terbukti 19 Des 2026). Mac OS/Chrome
+        // adalah identitas pairing yang terbukti di NewBot.
+        browser: ['Mac OS', 'Chrome', '14.4.1'],
+        markOnlineOnConnect: false,
+        ...(version ? { version } : {}),
+      });
+      this.sock = sock;
+      this.state = 'connecting';
+
+      sock.ev.on('creds.update', saveCreds);
+      sock.ev.on('connection.update', (update) => this.onConnectionUpdate(update, baileys));
+      sock.ev.on('messages.upsert', ({ messages, type }) => {
+        if (type !== 'notify') return;
+        for (const msg of messages) {
+          this.handleMessage(msg).catch((error) => this.log.error('[wa] handleMessage:', error.message));
+        }
+      });
+      sock.ev.on('group-participants.update', (update) => {
+        this.onParticipantsUpdate(update).catch((error) =>
+          this.log.error('[wa] participants:', error.message));
+      });
+      sock.ev.on('groups.update', (updates) => {
+        for (const update of updates) {
+          if (update.id && update.subject) this.groupNames.set(update.id, update.subject);
+        }
+      });
+
+      // Pairing code: timer, tidak bergantung event connecting yang gampang kelewat.
+      if (this.config.waPhone && !sock.authState.creds.registered) {
+        setTimeout(async () => {
+          if (sock.authState.creds.registered || this.pairingCode) return;
+          try {
+            this.pairingCode = await sock.requestPairingCode(this.config.waPhone);
+            this.log.log(`\n🔑 PAIRING CODE: ${this.pairingCode}`);
+            this.log.log('Di HP: WhatsApp → Perangkat tertaut → Tautkan perangkat → Tautkan dengan nomor telepon, lalu masukkan kode di atas.\n');
+          } catch (error) {
+            this.lastError = `Pairing gagal: ${error.message}`;
+            this.log.error('[wa]', this.lastError);
+          }
+        }, 3000);
+      }
+    } finally {
+      this.connecting = false;
+    }
+  }
+
+  async onConnectionUpdate(update, baileys) {
+    const { connection, lastDisconnect, qr } = update;
+    if (qr && !this.config.waPhone) {
+      try {
+        const { default: qrcode } = await import('qrcode-terminal');
+        this.log.log('\nScan QR ini: WhatsApp → Perangkat tertaut → Tautkan perangkat\n');
+        qrcode.generate(qr, { small: true });
+      } catch {
+        this.log.log('[wa] QR diterima tapi qrcode-terminal tidak tersedia.');
+      }
+    }
+    if (connection === 'open') {
+      this.state = 'open';
+      this.me = this.sock?.user?.id || null;
+      this.pairingCode = null;
+      this.reconnectAttempts = 0;
+      this.lastError = null;
+      this.log.log(`✅ WhatsApp terhubung sebagai ${this.me}`);
+      this.refreshGroupNames().catch(() => {});
+      return;
+    }
+    if (connection === 'close') {
+      const { Boom } = await import('@hapi/boom');
+      const code = new Boom(lastDisconnect?.error)?.output?.statusCode;
+      this.state = 'close';
+      if (code === baileys.DisconnectReason.loggedOut) {
+        this.state = 'logged_out';
+        this.lastError = 'Sesi logout dari HP. Hapus folder data/session lalu pairing ulang.';
+        this.log.error('[wa]', this.lastError);
+        return;
+      }
+      this.reconnectAttempts += 1;
+      const wait = Math.min(30_000, 2000 * this.reconnectAttempts);
+      this.log.log(`⚠️ Koneksi tertutup (${code}), reconnect dalam ${Math.round(wait / 1000)} detik…`);
+      await sleep(wait);
+      this.connect().catch((error) => this.log.error('[wa] reconnect gagal:', error.message));
+    }
+  }
+
+  async refreshGroupNames() {
+    const groups = await this.listGroups();
+    for (const group of groups) this.groupNames.set(group.jid, group.subject);
+    return groups;
+  }
+
+  ensureConnected() {
+    if (this.state !== 'open' || !this.sock) {
+      const error = new Error(`WhatsApp belum terhubung (state: ${this.state})`);
+      error.statusCode = 503;
+      throw error;
+    }
+    return this.sock;
+  }
+
+  normalize(msg) {
+    const jid = msg.key.remoteJid;
+    const ctx = contextInfo(msg.message);
+    return {
+      id: msg.key.id,
+      jid,
+      isGroup: isGroupJid(jid),
+      fromMe: Boolean(msg.key.fromMe),
+      sender: senderNumber(msg),
+      participant: msg.key.participant || null,
+      pushName: msg.pushName || '',
+      type: messageType(msg.message),
+      text: extractText(msg.message),
+      mentionedJids: ctx.mentionedJid || [],
+      quotedParticipant: ctx.participant || '',
+      quotedId: ctx.stanzaId || '',
+      timestamp: Number(msg.messageTimestamp) || Math.floor(Date.now() / 1000),
+    };
+  }
+
+  async handleMessage(msg) {
+    if (!msg?.message || !msg.key?.remoteJid) return;
+    if (msg.key.remoteJid === 'status@broadcast') return;
+    const record = this.normalize(msg);
+    this.store.addMessage(record);
+    this.rawMessages.set(record.id, msg);
+    if (this.rawMessages.size > 500) {
+      this.rawMessages.delete(this.rawMessages.keys().next().value);
+    }
+    if (record.fromMe || !record.text) return;
+
+    const isOwner = this.config.ownerNumbers.includes(record.sender);
+    const command = parseCommand(record.text);
+    if (command && command.name !== 'ask') {
+      await this.handleCommand(record, command, isOwner);
+      return;
+    }
+
+    if (!record.isGroup) return;
+    const settings = this.store.groupSettings(record.jid);
+    const detected = detectAiTrigger({
+      text: record.text,
+      mentionedJids: record.mentionedJids,
+      botJids: this.botJids(),
+      quotedParticipant: record.quotedParticipant,
+      aiEnabled: settings.aiEnabled,
+      mode: settings.mode,
+      senderNumber: record.sender,
+      ignoreNumbers: this.config.ignoreNumbers,
+      ownNames: this.config.ownNames,
+      otherAiNames: this.config.otherAiNames,
+      isOwner,
+    });
+    if (!detected.trigger) return;
+    if (!isOwner && !this.rateAllowed(record.sender)) return;
+    if (detected.via === 'always' || this.aiInFlight.has(record.jid)) {
+      this.scheduleAlways(record);
+      return;
+    }
+    await this.answerWithAi(record, detected.prompt);
+  }
+
+  /**
+   * Mode selalu: tunggu 5 detik hening supaya pesan beruntun digabung jadi
+   * satu balasan, bukan dibalas satu-satu. Maksimal menunggu 20 detik.
+   */
+  scheduleAlways(record) {
+    const now = Date.now();
+    let pending = this.pendingAlways.get(record.jid);
+    if (!pending) {
+      pending = { records: [], timer: null, firstAt: now };
+      this.pendingAlways.set(record.jid, pending);
+    }
+    pending.records.push(record);
+    clearTimeout(pending.timer);
+    const wait = Math.max(0, Math.min(5000, pending.firstAt + 20_000 - now));
+    pending.timer = setTimeout(() => {
+      if (this.aiInFlight.has(record.jid)) {
+        // Jawaban sebelumnya belum terkirim: gabung, jangan jawab dobel.
+        pending.timer = setTimeout(() => this.scheduleAlwaysFlush(record.jid), 10_000);
+        return;
+      }
+      this.pendingAlways.delete(record.jid);
+      const records = pending.records;
+      const latest = records[records.length - 1];
+      const prompt = records
+        .map((item) => `${item.pushName || item.sender}: ${item.text}`)
+        .join('\n');
+      this.answerWithAi(latest, prompt, { excludeIds: new Set(records.map((item) => item.id)) })
+        .catch((error) => this.log.error('[ai] always:', error.message));
+    }, wait);
+  }
+
+  /** Batas pemicu per pengirim non-owner supaya grup ramai tidak membanjiri antrean. */
+  rateAllowed(sender) {
+    const now = Date.now();
+    const windowMs = this.config.ai.rateWindowMs;
+    const hits = (this.aiRate.get(sender) || []).filter((t) => now - t < windowMs);
+    if (hits.length >= this.config.ai.rateLimit) {
+      this.aiRate.set(sender, hits);
+      return false;
+    }
+    hits.push(now);
+    this.aiRate.set(sender, hits);
+    return true;
+  }
+
+  async onParticipantsUpdate({ id, participants, action }) {
+    if (action !== 'add' || !this.store.groupSettings(id).welcome) return;
+    const mentions = participants.filter((jid) => jid.endsWith('@s.whatsapp.net'));
+    if (!mentions.length) return;
+    const names = mentions.map((jid) => `@${jid.split('@')[0]}`).join(' ');
+    await this.sock.sendMessage(id, {
+      text: `*👋 Selamat datang* ${names}\n\n• Kenalkan, aku Keya, ikut diskusi di grup ini\n• Ngobrol biasa saja, atau sapa namaku kalau mau bertanya`,
+      mentions,
+    });
+  }
+
+  scheduleAlwaysFlush(jid) {
+    const pending = this.pendingAlways.get(jid);
+    if (!pending || !pending.records.length) return;
+    const records = pending.records.splice(0);
+    this.pendingAlways.delete(jid);
+    for (const item of records) this.scheduleAlways(item);
+  }
+
+  async handleCommand(record, command, isOwner) {
+    const reply = (text) => this.sendText(record.jid, text, { quotedId: record.id });
+    if (command.name === 'help') {
+      await reply(
+        '*🤖 Muse WA Tools*\n\n' +
+          '• Ngobrol biasa saja — Keya membalas langsung (mode selalu)\n' +
+          '• *.muse on / off* — nyalakan/matikan Keya di grup (owner)\n' +
+          '• *.muse selalu / panggil* — mode balas semua vs hanya dipanggil (owner)\n' +
+          '• *.muse status* — status koneksi\n' +
+          '• *.muse ringkas* — ringkasan diskusi terakhir\n' +
+          '• *.muse cari <kata>* — cari pesan lama di grup ini\n' +
+          '• *.muse welcome on/off* — sambutan anggota baru (owner)\n' +
+          '• *.muse groups* — daftar grup (owner)',
+      );
+      return;
+    }
+    if (command.name === 'status') {
+      const status = this.status();
+      await reply(
+        '*📡 Status Muse WA Tools*\n\n' +
+          `• Koneksi: ${status.state}\n` +
+          `• Akun: ${status.me || '-'}\n` +
+          `• AI diskusi: ${status.aiConfigured ? `siap (${status.aiModel})` : 'belum dikonfigurasi'}\n` +
+          (record.isGroup ? `• Keya di grup ini: ${this.store.groupSettings(record.jid).aiEnabled ? `ON (mode ${this.store.groupSettings(record.jid).mode})` : 'OFF'}` : ''),
+      );
+      return;
+    }
+    if (command.name === 'ringkas') {
+      if (!record.isGroup) { await reply('Ringkas dipakai di dalam grup.'); return; }
+      await this.answerWithAi(record,
+        'Ringkas diskusi terakhir grup ini dari konteks di atas: poin-poin penting, keputusan, dan pertanyaan yang belum terjawab. Singkat saja.',
+        { force: true });
+      return;
+    }
+    if (command.name === 'cari') {
+      if (!command.arg) { await reply('Pakainya: *.muse cari <kata>*'); return; }
+      const hits = this.store.searchInChat(record.jid, command.arg, 5)
+        .filter((item) => item.id !== record.id);
+      if (!hits.length) { await reply(`Tidak ketemu pesan berisi "${command.arg}" di riwayat grup ini.`); return; }
+      const lines = hits.map((item) =>
+        `• *${item.pushName || item.sender}*: ${truncate(item.text, 160)}`);
+      await reply(`*🔎 Hasil cari "${command.arg}"*\n\n${lines.join('\n')}`);
+      return;
+    }
+    if (command.name === 'welcome') {
+      if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
+      if (!record.isGroup) { await reply('Welcome dipakai di dalam grup.'); return; }
+      const on = command.arg.toLowerCase() !== 'off';
+      this.store.setGroupWelcome(record.jid, on);
+      await reply(on ? '*👋 Sambutan anggota baru dinyalakan*' : '*👋 Sambutan anggota baru dimatikan*');
+      return;
+    }
+    if (!isOwner) {
+      await reply('Perintah itu khusus owner.');
+      return;
+    }
+    if (['on', 'off', 'selalu', 'always', 'panggil', 'trigger'].includes(command.name)) {
+      if (!record.isGroup) {
+        await reply('Perintah itu dipakai di dalam grup.');
+        return;
+      }
+      if (command.name === 'off') {
+        this.store.setGroupAi(record.jid, false);
+        await reply('*⏸️ Keya dimatikan di grup ini*');
+        return;
+      }
+      const mode = ['panggil', 'trigger'].includes(command.name) ? 'trigger' : 'always';
+      this.store.setGroupAi(record.jid, true, mode);
+      await reply(
+        mode === 'always'
+          ? '*✅ Keya hadir di grup ini*\n\n• Ngobrol biasa saja, aku membalas langsung tanpa command'
+          : '*✅ Keya hadir di grup ini (mode panggil)*\n\n• Mention aku, balas pesanku, atau ketik *.muse <pertanyaan>*',
+      );
+      return;
+    }
+    if (command.name === 'groups') {
+      const groups = await this.listGroups();
+      const lines = groups.slice(0, 30).map((group) => `• ${group.subject} (${group.participants} anggota)\n  ${group.jid}`);
+      await reply(`*👥 Grup terhubung (${groups.length})*\n\n${lines.join('\n') || 'Belum masuk grup mana pun.'}`);
+      return;
+    }
+    if (command.name === 'ai') {
+      if (!command.arg) {
+        await reply('Pakai: *.muse ai <pertanyaan>*');
+        return;
+      }
+      await this.answerWithAi(record, command.arg, { force: true });
+    }
+  }
+
+  async answerWithAi(record, prompt, { force = false, excludeIds = null } = {}) {
+    const now = Date.now();
+    const last = this.aiCooldown.get(record.jid) || 0;
+    if (!force && now - last < this.config.ai.cooldownMs) return;
+    this.aiCooldown.set(record.jid, now);
+
+    if (!this.ai.enabled) {
+      await this.sendText(
+        record.jid,
+        'AI diskusi belum dikonfigurasi di server (AI_BASE_URL/AI_MODEL). Muse tetap bisa mengontrol grup ini lewat MCP/CLI.',
+        { quotedId: record.id },
+      );
+      return;
+    }
+    this.aiInFlight.add(record.jid);
+    try {
+      await this.presence(record.jid, 'composing').catch(() => {});
+      const history = this.store
+        .messages(record.jid, this.config.ai.maxHistory + 1)
+        .filter((item) => item.id !== record.id && !(excludeIds && excludeIds.has(item.id)));
+      const answer = await this.ai.ask({
+        groupName: this.groupNames.get(record.jid) || '',
+        history,
+        prompt: truncate(prompt, 2000),
+        senderName: record.pushName || record.sender,
+        senderNumber: record.sender,
+        isOwner: this.config.ownerNumbers.includes(record.sender),
+      });
+      await this.sendText(record.jid, answer, { quotedId: record.id });
+    } catch (error) {
+      this.log.error('[ai]', error.message);
+      await this.sendText(record.jid, `Maaf, AI lagi gagal menjawab: ${truncate(error.message, 200)}`, {
+        quotedId: record.id,
+      }).catch(() => {});
+    } finally {
+      this.aiInFlight.delete(record.jid);
+      await this.presence(record.jid, 'paused').catch(() => {});
+    }
+  }
+
+  // ---- Operasi yang diekspos ke API/MCP/CLI ----
+
+  async listGroups() {
+    const sock = this.ensureConnected();
+    const participating = await sock.groupFetchAllParticipating();
+    return Object.values(participating)
+      .map((group) => ({
+        jid: group.id,
+        subject: group.subject || '',
+        participants: group.participants?.length || 0,
+        owner: group.owner || null,
+        announce: Boolean(group.announce),
+        aiEnabled: this.store.groupSettings(group.id).aiEnabled,
+        aiMode: this.store.groupSettings(group.id).mode,
+      }))
+      .sort((a, b) => a.subject.localeCompare(b.subject));
+  }
+
+  async groupInfo(jid) {
+    const sock = this.ensureConnected();
+    const meta = await sock.groupMetadata(assertJid(jid));
+    this.groupNames.set(meta.id, meta.subject || '');
+    return {
+      jid: meta.id,
+      subject: meta.subject || '',
+      description: meta.desc || '',
+      owner: meta.owner || null,
+      announce: Boolean(meta.announce),
+      restrict: Boolean(meta.restrict),
+      aiEnabled: this.store.groupSettings(meta.id).aiEnabled,
+      aiMode: this.store.groupSettings(meta.id).mode,
+      participants: (meta.participants || []).map((participant) => ({
+        jid: participant.id,
+        phoneNumber: participant.phoneNumber || null,
+        lid: participant.lid || null,
+        admin: participant.admin || null,
+      })),
+    };
+  }
+
+  quotedMessage(jid, quotedId) {
+    if (!quotedId) return undefined;
+    const raw = this.rawMessages.get(quotedId);
+    if (raw && raw.key.remoteJid === jid) return raw;
+    const stored = this.store.findMessage(jid, quotedId);
+    if (!stored) return undefined;
+    return {
+      key: {
+        remoteJid: jid,
+        id: stored.id,
+        fromMe: stored.fromMe,
+        ...(stored.participant ? { participant: stored.participant } : {}),
+      },
+      message: { conversation: stored.text || '' },
+    };
+  }
+
+  async sendText(jid, text, { mentions = [], quotedId = '' } = {}) {
+    const sock = this.ensureConnected();
+    const target = assertJid(jid);
+    if (!String(text || '').trim()) throw new Error('Teks kosong');
+    const mentionJids = mentions.map((mention) =>
+      String(mention).includes('@') ? assertJid(mention) : toUserJid(mention),
+    );
+    const sent = await sock.sendMessage(
+      target,
+      { text: truncate(String(text), 8000), ...(mentionJids.length ? { mentions: mentionJids } : {}) },
+      { quoted: this.quotedMessage(target, quotedId) },
+    );
+    const record = {
+      id: sent?.key?.id || '',
+      jid: target,
+      isGroup: isGroupJid(target),
+      fromMe: true,
+      sender: numberFromJid(this.me || ''),
+      participant: null,
+      pushName: 'Keya',
+      type: 'conversation',
+      text: String(text),
+      mentionedJids: mentionJids,
+      quotedParticipant: '',
+      quotedId,
+      timestamp: Math.floor(Date.now() / 1000),
+    };
+    if (record.id) this.store.addMessage(record);
+    return { id: record.id, jid: target };
+  }
+
+  async sendMedia(jid, { type, url, caption = '', fileName = '', mimetype = '', ptt = false }) {
+    const sock = this.ensureConnected();
+    const target = assertJid(jid);
+    if (!/^https?:\/\//.test(String(url || ''))) throw new Error('URL media harus http(s)');
+    const content = {
+      image: { image: { url }, caption },
+      video: { video: { url }, caption },
+      audio: { audio: { url }, mimetype: mimetype || 'audio/mpeg', ptt: Boolean(ptt) },
+      document: {
+        document: { url },
+        fileName: fileName || 'file',
+        mimetype: mimetype || 'application/octet-stream',
+        caption,
+      },
+    }[type];
+    if (!content) throw new Error(`Tipe media tidak dikenal: ${type}`);
+    const sent = await sock.sendMessage(target, content);
+    return { id: sent?.key?.id || '', jid: target, type };
+  }
+
+  async broadcast(jids, text, { delayMs = 1500 } = {}) {
+    if (!Array.isArray(jids) || !jids.length) throw new Error('Daftar tujuan kosong');
+    if (jids.length > 50) throw new Error('Broadcast dibatasi 50 tujuan per panggilan');
+    const results = [];
+    for (const jid of jids) {
+      try {
+        results.push({ jid, ok: true, ...(await this.sendText(jid, text)) });
+      } catch (error) {
+        results.push({ jid, ok: false, error: error.message });
+      }
+      if (jid !== jids[jids.length - 1]) await sleep(Math.max(0, Math.min(delayMs, 10_000)));
+    }
+    return results;
+  }
+
+  messageKey(jid, messageId, { fromMe, participant } = {}) {
+    const target = assertJid(jid);
+    const stored = this.store.findMessage(target, messageId);
+    return {
+      remoteJid: target,
+      id: messageId,
+      fromMe: fromMe ?? stored?.fromMe ?? true,
+      ...((participant || stored?.participant) && isGroupJid(target)
+        ? { participant: participant || stored.participant }
+        : {}),
+    };
+  }
+
+  async react(jid, messageId, emoji, options = {}) {
+    const sock = this.ensureConnected();
+    await sock.sendMessage(assertJid(jid), {
+      react: { text: String(emoji || ''), key: this.messageKey(jid, messageId, options) },
+    });
+    return { ok: true };
+  }
+
+  async deleteMessage(jid, messageId, options = {}) {
+    const sock = this.ensureConnected();
+    await sock.sendMessage(assertJid(jid), { delete: this.messageKey(jid, messageId, options) });
+    return { ok: true };
+  }
+
+  async editMessage(jid, messageId, text) {
+    const sock = this.ensureConnected();
+    await sock.sendMessage(assertJid(jid), {
+      text: truncate(String(text || ''), 8000),
+      edit: this.messageKey(jid, messageId, { fromMe: true }),
+    });
+    return { ok: true };
+  }
+
+  async markRead(jid, messageId, options = {}) {
+    const sock = this.ensureConnected();
+    await sock.readMessages([this.messageKey(jid, messageId, options)]);
+    return { ok: true };
+  }
+
+  async presence(jid, type = 'composing') {
+    const sock = this.ensureConnected();
+    if (!['composing', 'paused', 'recording', 'available', 'unavailable'].includes(type)) {
+      throw new Error(`Presence tidak dikenal: ${type}`);
+    }
+    await sock.sendPresenceUpdate(type, assertJid(jid));
+    return { ok: true };
+  }
+
+  async participants(jid, participants, action) {
+    const sock = this.ensureConnected();
+    if (!['add', 'remove', 'promote', 'demote'].includes(action)) {
+      throw new Error(`Aksi peserta tidak dikenal: ${action}`);
+    }
+    const targets = (participants || []).map((participant) =>
+      String(participant).includes('@') ? assertJid(participant) : toUserJid(participant),
+    );
+    if (!targets.length) throw new Error('Daftar peserta kosong');
+    const result = await sock.groupParticipantsUpdate(assertJid(jid), targets, action);
+    return { ok: true, action, result };
+  }
+
+  async updateSubject(jid, subject) {
+    const sock = this.ensureConnected();
+    await sock.groupUpdateSubject(assertJid(jid), String(subject || '').slice(0, 100));
+    return { ok: true };
+  }
+
+  async updateDescription(jid, description) {
+    const sock = this.ensureConnected();
+    await sock.groupUpdateDescription(assertJid(jid), String(description || ''));
+    return { ok: true };
+  }
+
+  async groupSettings(jid, setting) {
+    const sock = this.ensureConnected();
+    if (!['announcement', 'not_announcement', 'locked', 'unlocked'].includes(setting)) {
+      throw new Error(`Setting grup tidak dikenal: ${setting}`);
+    }
+    await sock.groupSettingUpdate(assertJid(jid), setting);
+    return { ok: true, setting };
+  }
+
+  async inviteCode(jid) {
+    const sock = this.ensureConnected();
+    const code = await sock.groupInviteCode(assertJid(jid));
+    return { code, link: `https://chat.whatsapp.com/${code}` };
+  }
+
+  async revokeInvite(jid) {
+    const sock = this.ensureConnected();
+    const code = await sock.groupRevokeInvite(assertJid(jid));
+    return { code, link: `https://chat.whatsapp.com/${code}` };
+  }
+
+  async createGroup(subject, participants = []) {
+    const sock = this.ensureConnected();
+    const targets = participants.map((participant) =>
+      String(participant).includes('@') ? assertJid(participant) : toUserJid(participant),
+    );
+    const group = await sock.groupCreate(String(subject || '').slice(0, 100), targets);
+    return { jid: group.id, subject: group.subject || subject };
+  }
+
+  async joinGroup(invite) {
+    const sock = this.ensureConnected();
+    const code = String(invite || '').trim().split('/').pop();
+    if (!code) throw new Error('Kode undangan kosong');
+    const jid = await sock.groupAcceptInvite(code);
+    return { jid };
+  }
+
+  async leaveGroup(jid) {
+    const sock = this.ensureConnected();
+    await sock.groupLeave(assertJid(jid));
+    return { ok: true };
+  }
+
+  async checkNumber(number) {
+    const sock = this.ensureConnected();
+    const normalized = normalizeNumber(number);
+    const [result] = await sock.onWhatsApp(normalized);
+    return { number: normalized, exists: Boolean(result?.exists), jid: result?.jid || null };
+  }
+}

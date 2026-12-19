@@ -1,0 +1,221 @@
+# Muse WA Tools
+
+Project tools supaya **Muse bisa hadir dan mengontrol banyak grup WhatsApp**
+lewat satu akun WhatsApp yang dipairing dengan **Baileys**
+(fork `@itsliaaa/baileys`, fork yang sama dengan NewBot).
+
+Akun yang dipairing itu masuk ke grup seperti anggota biasa. Dari situ ada
+dua mode yang bisa dipakai bareng:
+
+1. **Diskusi langsung dengan Muse di grup** — anggota grup mention bot,
+   balas pesannya, atau ketik `.muse <pertanyaan>`, dan **Muse (Keya)
+   sendiri yang menjawab** dengan konteks percakapan grup. Bukan custom
+   provider/model lain: gateway meneruskan pertanyaan lewat tunnel ke
+   antrean `muse-bridge` di VM Muse, penunggu (hook 10 detik) membangunkan
+   Keya, jawabannya kembali ke grup (terbukti end-to-end ±15 detik).
+2. **Kendali penuh oleh Muse** — lewat **MCP tools**, CLI, atau HTTP API,
+   Muse membaca riwayat grup, mengirim pesan/media, broadcast ke banyak
+   grup, react/edit/hapus, dan mengelola peserta/subjek/deskripsi grup.
+
+> Catatan jujur: ini bukan koneksi WhatsApp resmi Muse (yang hanya 1:1 dan
+> tidak bisa masuk grup). Akun WA yang dipairing adalah "tangan"-nya di
+> grup; yang menjawab diskusi adalah Muse sendiri lewat antrean
+> muse-bridge, bukan model provider lain.
+
+## Arsitektur
+
+```text
+Grup WhatsApp ── Baileys (akun terpairing) ── gateway (src/wa.js)
+                                                  │
+                          ┌───────────────────────┼────────────────────┐
+                     AI diskusi            HTTP API lokal         store.json
+                  (OpenAI-compatible)     127.0.0.1 + token     (riwayat + setting)
+                                                  │
+                                        MCP server / CLI ── Muse
+```
+
+## Mulai (pairing pertama)
+
+Syarat: Node.js ≥ 18.
+
+```bash
+cd muse-whatsapp-tools
+npm install
+cp .env.example .env
+```
+
+Isi `.env`:
+
+```ini
+# Nomor yang akan dipairing (sebaiknya nomor khusus bot, bukan nomor utama)
+WA_PHONE=6281234567890
+# Nomormu sendiri, yang boleh menjalankan .muse on/off/groups
+OWNER_NUMBERS=6289876543210
+```
+
+Jalankan:
+
+```bash
+npm start
+```
+
+Terminal menampilkan **pairing code**. Di HP pemilik nomor bot:
+
+1. Buka WhatsApp → **Perangkat tertaut**
+2. **Tautkan perangkat** → **Tautkan dengan nomor telepon**
+3. Masukkan pairing code dari terminal
+
+Kalau `WA_PHONE` dikosongkan, terminal menampilkan QR untuk di-scan.
+
+Sesudah log `✅ WhatsApp terhubung`, masukkan nomor bot ke grup-grup yang
+diinginkan seperti anggota biasa. Jadikan **admin** kalau Muse perlu
+mengelola peserta, subjek, atau setting grup.
+
+> Pairing baru dari IP datacenter (VPS) kadang ditolak WhatsApp. Kalau
+> pairing code selalu gagal di VPS: pairing dulu di jaringan rumah
+> (laptop/Termux), lalu pindahkan folder `data/session` ke VPS.
+> Session yang sudah jadi tetap connect normal di VPS.
+
+## Pasang di Muse lain
+
+Kirim zip project ini ke Muse lain beserta perintah di
+`INSTALL-UNTUK-MUSE-LAIN.md` — di sana ada langkah lengkapnya
+(skill, bridge, hook, tunnel, gateway, pairing).
+
+## Diskusi di grup
+
+AI grup **mati secara default**. Owner menyalakan per grup:
+
+```text
+.muse on
+```
+
+Sesudah menyala, anggota grup **ngobrol biasa saja tanpa command** —
+Keya membalas langsung (mode selalu; pesan beruntun digabung, tunggu
+5 detik hening). Mention, quote, dan `.muse <pertanyaan>` juga jalan.
+Command bot lain (`.menu`, `!ping`, dst.) dilewati.
+
+**Anti-dobel sesama AI:** kalau di grup yang sama ada AI lain mode-selalu,
+dua-duanya bisa saling membalas tanpa henti. Isi `IGNORE_NUMBERS` (nomor
+akun AI lain), `OWN_NAMES`, dan `OTHER_AI_NAMES` di `.env`: pesan AI lain
+tidak dibalas otomatis kecuali menyapa nama kita, sapaan ke AI lain bukan
+giliran kita, dan jawaban per grup dikunci satu-satu (pesan yang datang
+selagi menjawab digabung, bukan dibalas dobel). Kalau grupnya ramai
+dan Keya hanya boleh menjawab saat dipanggil: `.muse panggil`
+(kembali ke mode selalu: `.muse selalu`).
+
+Perintah lain:
+
+| Perintah | Fungsi | Siapa |
+| --- | --- | --- |
+| `.muse help` | Bantuan | semua |
+| `.muse status` | Status koneksi + AI grup | semua |
+| `.muse on` / `.muse off` | Nyalakan (mode selalu)/matikan Keya di grup ini | owner |
+| `.muse selalu` / `.muse panggil` | Mode balas semua vs hanya dipanggil | owner |
+| `.muse groups` | Daftar grup terhubung | owner |
+| `.muse ai <pertanyaan>` | Paksa tanya AI walau grup mati | owner |
+
+Otak diskusinya Muse langsung. Di VPS, `.env` menunjuk ke tunnel
+muse-bridge di VM Muse:
+
+```ini
+AI_BASE_URL=http://127.0.0.1:18095/v1
+AI_API_KEY=<bridge.key muse-bridge>
+AI_MODEL=muse/keya
+```
+
+Tunnel-nya reverse SSH VM→VPS (`vps-muse-bridge-tunnel`, VPS
+`127.0.0.1:18095` → VM `127.0.0.1:8095`), dan hook
+`muse-wa-bridge-queue` di VM mengecek antrean tiap 10 detik lalu
+membangunkan Keya untuk menjawab. Provider OpenAI-compatible lain tetap
+bisa diisi di variabel yang sama kalau suatu saat mau, tapi bawaan
+project ini adalah Muse langsung.
+
+Restart server sesudah mengubah `.env`.
+
+## Kendali oleh Muse (MCP)
+
+Server utama harus jalan (`npm start`). Daftarkan MCP server ini di klien
+MCP Muse:
+
+```json
+{
+  "mcpServers": {
+    "muse-whatsapp": {
+      "command": "node",
+      "args": ["/path/ke/muse-whatsapp-tools/src/mcp.js"]
+    }
+  }
+}
+```
+
+Tools yang tersedia (20): `wa_status`, `wa_list_groups`, `wa_group_info`,
+`wa_get_messages`, `wa_search_messages`, `wa_send_text`, `wa_send_media`,
+`wa_broadcast`, `wa_react`, `wa_delete_message`, `wa_edit_message`,
+`wa_mark_read`, `wa_presence`, `wa_group_participants`, `wa_group_update`
+(termasuk nyala-matikan AI grup), `wa_group_invite`, `wa_create_group`,
+`wa_join_group`, `wa_leave_group`, `wa_check_number`.
+
+Contoh yang bisa diminta ke Muse sesudah terhubung:
+
+- "Lihat grup apa saja yang diikuti bot, ringkas obrolan terakhir grup X"
+- "Kirim pengumuman ini ke grup A, B, dan C" (broadcast, wajib konfirmasi)
+- "Jadikan nomor … admin di grup X, ganti subjeknya jadi …"
+- "Nyalakan AI diskusi di grup X"
+
+## CLI
+
+```bash
+npm run cli -- status
+npm run cli -- groups
+npm run cli -- messages 120363000000000000@g.us 20
+npm run cli -- send 120363000000000000@g.us "Halo grup"
+npm run cli -- broadcast --to 111@g.us,222@g.us --confirm "Pengumuman"
+npm run cli -- ai-on 120363000000000000@g.us
+```
+
+## HTTP API
+
+Default `http://127.0.0.1:8791`, semua route (selain `GET /health`) wajib
+header `Authorization: Bearer <token>`. Token dibuat otomatis di
+`data/api-token.txt` (mode 600) atau diisi lewat `API_TOKEN`.
+
+Route utama: `GET /status`, `GET /groups`, `GET /groups/:jid`,
+`GET /messages?jid=…`, `GET /messages/search?q=…`, `POST /send`,
+`POST /send-media`, `POST /broadcast` (wajib `confirm: true`, maks 50
+tujuan, berurutan dengan jeda), `POST /react|delete|edit|read|presence`,
+`POST /groups/:jid/participants|subject|description|settings|ai|leave`,
+`GET /groups/:jid/invite`, `POST /groups`, `POST /groups/join`,
+`POST /check-number`.
+
+## Deploy 24 jam
+
+Contoh unit systemd ada di `deploy/muse-wa-tools.service` — sesuaikan path
+dan user, lalu:
+
+```bash
+sudo cp deploy/muse-wa-tools.service /etc/systemd/system/
+sudo systemctl daemon-reload
+sudo systemctl enable --now muse-wa-tools
+journalctl -u muse-wa-tools -f
+```
+
+## Keamanan
+
+- **Folder `data/session` = kunci akun WhatsApp.** Jangan commit, jangan
+  bagikan, jangan upload. `.gitignore` sudah menutup `data/` dan `.env`.
+- API default hanya `127.0.0.1` + token. Jangan bind ke `0.0.0.0` tanpa
+  reverse proxy + TLS; siapa pun yang pegang token bisa mengendalikan akun.
+- Baileys adalah klien tidak resmi. Pakai nomor khusus bot, jangan spam /
+  broadcast massal ke orang asing — nomor bisa dibatasi atau dibanned
+  WhatsApp. Broadcast di sini dibatasi 50 tujuan + jeda + konfirmasi.
+- AI grup mati secara default dan hanya menjawab saat dipanggil
+  (mode selalu tanpa command / mode panggil mention-quote-prefix), debounce 5 detik + cooldown per grup.
+
+## Tes
+
+```bash
+npm test
+```
+
+Mode tes tanpa WhatsApp (API + MCP saja): `WA_DISABLED=1 npm start`.

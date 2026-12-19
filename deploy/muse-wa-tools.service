@@ -1,0 +1,16 @@
+[Unit]
+Description=Muse WA Tools (Baileys WhatsApp gateway for Muse)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+# Sesuaikan path dan user dengan mesinmu
+WorkingDirectory=/opt/muse-whatsapp-tools
+ExecStart=/usr/bin/node src/index.js
+Restart=always
+RestartSec=5
+Environment=NODE_ENV=production
+
+[Install]
+WantedBy=multi-user.target
