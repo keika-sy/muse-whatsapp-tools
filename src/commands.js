@@ -38,7 +38,10 @@ export function detectAiTrigger({ text, mentionedJids = [], botJids = [], quoted
   const plainText = String(text || '');
   const named = (names) => names.some((name) =>
     new RegExp(`\\b${name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')}\\b`, 'i').test(plainText));
-  const ownNamed = named(ownNames);
+  const botSetEarly = new Set(botJids.filter(Boolean));
+  const mentionedEarly = mentionedJids.some((jid) => botSetEarly.has(jid));
+  // Tag mention sungguhan = sapaan, walau nama kita tidak tertulis.
+  const ownNamed = named(ownNames) || mentionedEarly;
   // Manusia me-quote pesan AI lain: itu ditujukan ke AI itu, bukan kita —
   // berlaku juga untuk owner dan sesi ngobrol (insiden "Lu git pull dulu"
   // yang dikutip dari Qandy tapi Keya ikut menjawab, 19 Des 2026).
