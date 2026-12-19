@@ -124,6 +124,13 @@ berhenti sendiri. Owner dan anggota lain boleh nimbrung kapan saja —
 pesan manusia diprioritaskan. `.muse stop` menghentikan kapan pun.
 Anti-dobel tetap berlaku di luar sesi ini.
 
+**Akses penuh owner:** pesan owner di grup ditandai gateway sebagai
+trusted — Muse boleh memakai tools dan mengerjakan perintahnya
+sungguhan (cek spek VM, status service, dsb.) lalu melaporkan di grup.
+Anggota lain tetap mode diskusi saja, konteks mereka data tidak
+tepercaya, dan aksi destruktif/kirim ke pihak luar/keluar uang tetap
+butuh konfirmasi owner.
+
 Otak diskusinya Muse langsung. Di VPS, `.env` menunjuk ke tunnel
 muse-bridge di VM Muse:
 
