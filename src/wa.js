@@ -581,22 +581,39 @@ export class WhatsAppGateway {
     const reply = (text) => this.sendText(record.jid, text, { quotedId: record.id });
     if (command.name === 'help') {
       await reply(
-        '*🤖 Muse WA Tools*\n\n' +
+        '*🤖 Muse WA Tools — Daftar Command*\n\n' +
+          '*Diskusi*\n' +
           '• Ngobrol biasa saja — Keya membalas langsung (mode selalu)\n' +
           '• *.muse on / off* — nyalakan/matikan Keya di grup (owner)\n' +
-          '• *.muse selalu / panggil* — mode balas semua vs hanya dipanggil (owner)\n' +
+          '• *.muse selalu / panggil* — balas semua vs hanya dipanggil (owner)\n' +
+          '• *.muse ngobrol <topik>* / *.muse stop* — sesi diskusi antar-AI (owner)\n' +
+          '• *.muse ngobrol-harian on/off* — diskusi otomatis 19.00 WIB (owner)\n\n' +
+          '*Grup*\n' +
           '• *.muse status* — status koneksi\n' +
           '• *.muse ringkas* — ringkasan diskusi terakhir\n' +
-          '• *.muse cari <kata>* — cari pesan lama di grup ini\n' +
-          '• *.muse welcome on/off* — sambutan anggota baru (owner)\n' +
-          '• *.muse ngobrol <topik>* / *.muse stop* — sesi diskusi antar-AI (owner)\n' +
-          '• *.muse tes-akses* — buktikan akses penuh owner jalan (owner)\n' +
+          '• *.muse cari <kata>* — cari pesan lama\n' +
+          '• *.muse statistik* — anggota teraktif + jam ramai\n' +
+          '• *.muse level* — papan XP anggota\n' +
+          '• *.muse kuis* — kuis cepat, bener pertama +10 XP\n' +
           '• *.muse poll Judul | Opsi 1, Opsi 2* — polling\n' +
+          '• *.muse pin* — quote pesan lalu pin 24 jam\n' +
+          '• *.muse export* — arsip riwayat grup (owner)\n\n' +
+          '*Pengingat & jadwal*\n' +
           '• *.muse ingetin 30 menit <pesan>* — pengingat\n' +
-          '• *.muse ingat/fakta/lupa* — memory grup\n' +
-          '• *.muse persona <gaya>* — persona grup (owner)\n' +
-          '• *.muse moderasi on/off* — anti-link (owner)\n' +
-          '• *.muse ringkas-harian on/off* — rangkuman 21.00 WIB (owner)\n' +
+          '• *.muse jadwal 30 menit <pesan>* — pesan terjadwal (owner)\n\n' +
+          '*Memory & persona*\n' +
+          '• *.muse ingat <fakta>* / *.muse fakta* / *.muse lupa <nomor>*\n' +
+          '• *.muse persona <gaya>* — persona grup (owner)\n\n' +
+          '*Moderasi & sambutan*\n' +
+          '• *.muse moderasi on/off* — anti-link + anti-flood (owner)\n' +
+          '• *.muse slowmode <detik>* — batasi tempo AI (owner)\n' +
+          '• *.muse welcome on/off* — sambutan anggota baru (owner)\n' +
+          '• *.muse goodbye on/off* — perpisahan anggota keluar (owner)\n' +
+          '• *.muse ringkas-harian on/off* — rangkuman 21.00 WIB (owner)\n\n' +
+          '*Lanjutan*\n' +
+          '• *.muse plugin tambah nama | respon* — perintah custom (owner)\n' +
+          '• *.muse webhook <url/off>* — teruskan event grup (owner)\n' +
+          '• *.muse tes-akses* — buktikan akses penuh owner (owner)\n' +
           '• *.muse groups* — daftar grup (owner)',
       );
       return;
@@ -925,9 +942,9 @@ export class WhatsAppGateway {
       const mentions = this.resolveMentions(parsed.text);
       if (parsed.choices.length) {
         await this.sendButtons(record.jid, parsed.text, parsed.choices, { quotedId: record.id, mentions })
-          .catch(() => this.sendText(record.jid, answer, { quotedId: record.id, mentions }));
+          .catch(() => this.sendText(record.jid, parsed.text, { quotedId: record.id, mentions }));
       } else {
-        await this.sendText(record.jid, answer, { quotedId: record.id, mentions });
+        await this.sendText(record.jid, parsed.text, { quotedId: record.id, mentions });
       }
       const session = this.store.groupSettings(record.jid).ngobrol;
       if (session) {
