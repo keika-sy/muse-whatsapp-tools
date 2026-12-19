@@ -84,7 +84,9 @@ export function loadConfig() {
       cooldownMs: Number(process.env.AI_COOLDOWN_MS || 4000),
       rateLimit: Number(process.env.AI_RATE_LIMIT || 5), // pemicu per pengirim non-owner
       rateWindowMs: Number(process.env.AI_RATE_WINDOW_MS || 300_000),
-      ngobrolIntervalMs: Number(process.env.NGOBROL_INTERVAL_MS || 60_000),
+      ngobrolIntervalMs: Number(process.env.NGOBROL_INTERVAL_MS || 30_000),
+      claimWaitMs: Number(process.env.CLAIM_WAIT_MS || 1200),
+      debounceMs: Number(process.env.DEBOUNCE_MS || 3000),
       ngobrolMaxTurns: Number(process.env.NGOBROL_MAX_TURNS || 20),
       ngobrolMaxMs: Number(process.env.NGOBROL_MAX_MS || 2_700_000),
       maxHistory: Number(process.env.AI_MAX_HISTORY || 20),

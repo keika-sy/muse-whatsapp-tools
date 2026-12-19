@@ -332,7 +332,7 @@ export class WhatsAppGateway {
     if (!this.config.ignoreNumbers.length || !record.id) return true;
     const own = String(this.sock?.user?.id || '').split(/[:@]/)[0];
     await this.react(record.jid, record.id, '🤖').catch(() => {});
-    await sleep(2500);
+    await sleep(this.config.ai.claimWaitMs);
     const rival = this.claims?.get(record.id);
     if (!rival || !this.config.ignoreNumbers.includes(rival.who)) return true;
     if (!own) return false;
@@ -482,7 +482,7 @@ export class WhatsAppGateway {
     }
     pending.records.push(record);
     clearTimeout(pending.timer);
-    const wait = Math.max(extraDelayMs, Math.min(5000, pending.firstAt + 20_000 - now));
+    const wait = Math.max(extraDelayMs, Math.min(this.config.ai.debounceMs, pending.firstAt + 15_000 - now));
     pending.timer = setTimeout(async () => {
       if (this.aiInFlight.has(record.jid)) {
         // Jawaban sebelumnya belum terkirim: gabung, jangan jawab dobel.
