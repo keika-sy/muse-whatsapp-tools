@@ -358,6 +358,38 @@ export class WhatsAppGateway {
     for (const item of records) this.scheduleAlways(item);
   }
 
+  /** Mulai sesi ngobrol dari API/CLI (openerRecord opsional untuk quote). */
+  async startNgobrol(jid, topic = '', openerRecord = null) {
+    const session = {
+      topic: String(topic || '').trim(),
+      turns: 0,
+      maxTurns: this.config.ai.ngobrolMaxTurns,
+      startedAt: Date.now(),
+      lastTurnAt: 0,
+    };
+    this.store.setGroupAi(jid, true, 'always');
+    this.store.setGroupNgobrol(jid, session);
+    const partner = this.config.otherAiNames[0] || 'teman AI';
+    const record = openerRecord || {
+      id: '', jid, isGroup: true, sender: this.config.ownerNumbers[0] || '',
+      pushName: 'owner', text: '',
+    };
+    // Jawaban pembuka jalan di latar; API tidak menunggu Muse selesai.
+    this.answerWithAi(record,
+      this.ngobrolPrompt(session,
+        `Mulai sesi ngobrol: sapa ${partner} dengan hangat, ` +
+        (session.topic ? `ajak diskusi soal ${session.topic}` : 'pilih satu topik ringan yang menarik dari konteks grup ini') +
+        ', dan undang owner ikut nimbrung. Ini pesan pembuka, bukan jawaban pertanyaan.',
+        record.pushName || record.sender),
+      { force: true }).catch((error) => this.log.error('[ngobrol] pembuka:', error.message));
+    return { jid, ngobrol: session };
+  }
+
+  stopNgobrol(jid) {
+    this.store.setGroupNgobrol(jid, null);
+    return { jid, ngobrol: null };
+  }
+
   async handleCommand(record, command, isOwner) {
     const reply = (text) => this.sendText(record.jid, text, { quotedId: record.id });
     if (command.name === 'help') {
@@ -395,23 +427,7 @@ export class WhatsAppGateway {
         await reply('*☕ Sesi ngobrol dihentikan*');
         return;
       }
-      const session = {
-        topic: arg,
-        turns: 0,
-        maxTurns: this.config.ai.ngobrolMaxTurns,
-        startedAt: Date.now(),
-        lastTurnAt: 0,
-      };
-      this.store.setGroupAi(record.jid, true, 'always');
-      this.store.setGroupNgobrol(record.jid, session);
-      const partner = this.config.otherAiNames[0] || 'teman AI';
-      await this.answerWithAi(record,
-        this.ngobrolPrompt(session,
-          `Mulai sesi ngobrol: sapa ${partner} dengan hangat, ` +
-          (arg ? `ajak diskusi soal ${arg}` : 'pilih satu topik ringan yang menarik dari konteks grup ini') +
-          ', dan undang owner ikut nimbrung. Ini pesan pembuka, bukan jawaban pertanyaan.',
-          record.pushName || record.sender),
-        { force: true });
+      await this.startNgobrol(record.jid, arg, record);
       return;
     }
     if (command.name === 'ringkas') {

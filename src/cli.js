@@ -10,7 +10,7 @@ const HELP = `muse-wa — kendali WhatsApp terpairing dari terminal
   muse-wa search <kata...>
   muse-wa send <jid> <teks...>
   muse-wa broadcast --to <jid1,jid2> --confirm <teks...>
-  muse-wa ai-on <groupJid> | ai-off <groupJid> | ai-panggil <groupJid>
+  muse-wa ai-on <groupJid> | ai-off <groupJid> | ai-panggil <groupJid>\n  muse-wa ngobrol <groupJid> [topik...] | ngobrol-stop <groupJid>
   muse-wa invite <groupJid>
   muse-wa check <nomor>
 `;
@@ -47,6 +47,10 @@ async function main() {
         enabled: command !== 'ai-off',
         mode: command === 'ai-panggil' ? 'trigger' : 'always',
       }));
+    case 'ngobrol':
+      return print(await api('POST', `/groups/${encodeURIComponent(rest[0])}/ngobrol`, { topic: rest.slice(1).join(' ') }));
+    case 'ngobrol-stop':
+      return print(await api('POST', `/groups/${encodeURIComponent(rest[0])}/ngobrol`, { stop: true }));
     case 'invite':
       return print(await api('GET', `/groups/${encodeURIComponent(rest[0])}/invite`));
     case 'check':

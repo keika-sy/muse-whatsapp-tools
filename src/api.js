@@ -63,6 +63,10 @@ export function createApiServer({ gateway, store, config }) {
       const jid = decodeURIComponent(match[1]);
       return { jid, ...store.setGroupAi(jid, body.enabled, body.mode) };
     }],
+    ['POST', /^\/groups\/([^/]+)\/ngobrol$/, async (body, match) => {
+      const jid = decodeURIComponent(match[1]);
+      return body.stop ? gateway.stopNgobrol(jid) : gateway.startNgobrol(jid, body.topic || '');
+    }],
     ['GET', /^\/messages$/, async (_body, _match, url) => {
       const jid = url.searchParams.get('jid') || '';
       const limit = Number(url.searchParams.get('limit') || 50);
