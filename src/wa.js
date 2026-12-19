@@ -711,6 +711,7 @@ export class WhatsAppGateway {
       }[type];
       if (!content) throw new Error(`Tipe media tidak dikenal: ${type}`);
       const sent = await sock.sendMessage(target, content);
+      this.recordSentMedia(target, sent, type, caption);
       return { id: sent?.key?.id || '', jid: target, type, bytes: buffer.length };
     }
     if (!/^https?:\/\//.test(String(url || ''))) throw new Error('URL media harus http(s)');
@@ -727,7 +728,19 @@ export class WhatsAppGateway {
     }[type];
     if (!content) throw new Error(`Tipe media tidak dikenal: ${type}`);
     const sent = await sock.sendMessage(target, content);
+    this.recordSentMedia(target, sent, type, caption);
     return { id: sent?.key?.id || '', jid: target, type };
+  }
+
+  recordSentMedia(target, sent, type, caption) {
+    const id = sent?.key?.id || '';
+    if (!id) return;
+    this.store.addMessage({
+      id, jid: target, isGroup: isGroupJid(target), fromMe: true,
+      sender: numberFromJid(this.me || ''), participant: null, pushName: 'Keya',
+      type: `${type}Message`, text: caption || '', mentionedJids: [],
+      quotedParticipant: '', quotedId: '', timestamp: Math.floor(Date.now() / 1000),
+    });
   }
 
   async broadcast(jids, text, { delayMs = 1500 } = {}) {
