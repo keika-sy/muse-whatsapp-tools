@@ -20,6 +20,7 @@ import {
   toUserJid,
   truncate,
   parseChoices,
+  isSafeWebhookUrl,
   parseMentionTokens,
   parseReact,
 } from './util.js';
@@ -89,6 +90,10 @@ export class WhatsAppGateway {
   }
 
   async runScheduler() {
+    if (this.claims) {
+      const cutoff = Date.now() - 600_000;
+      for (const [id, claim] of this.claims) if (claim.at < cutoff) this.claims.delete(id);
+    }
     if (this.state !== 'open') return;
     for (const reminder of this.store.dueReminders()) {
       this.store.removeReminder(reminder.id);
@@ -309,7 +314,9 @@ export class WhatsAppGateway {
       reuploadRequest: this.sock?.updateMediaMessage,
     });
     if (!buffer?.length || buffer.length > 16 * 1024 * 1024) return;
-    const ext = { imageMessage: 'jpg', audioMessage: 'ogg', videoMessage: 'mp4', stickerMessage: 'webp', documentMessage: 'bin' }[record.type] || 'bin';
+    const docMime = msg.message?.documentMessage?.mimetype || '';
+    const ext = { imageMessage: 'jpg', audioMessage: 'ogg', videoMessage: 'mp4', stickerMessage: 'webp' }[record.type]
+      || (docMime.includes('pdf') ? 'pdf' : docMime.includes('word') ? 'docx' : docMime.includes('sheet') || docMime.includes('excel') ? 'xlsx' : 'bin');
     const dir = path.join(this.config.dataDir, 'media');
     fs.mkdirSync(dir, { recursive: true });
     const file = path.join(dir, `${record.id}.${ext}`);
@@ -328,6 +335,19 @@ export class WhatsAppGateway {
    * dua gateway tidak menjawab dobel dan tidak sama-sama diam.
    * Mengembalikan true kalau kita yang lanjut.
    */
+  flushXp() {
+    if (!this.xpPending?.size) return;
+    const byGroup = new Map();
+    for (const [key, add] of this.xpPending) {
+      const [jid, sender] = key.split(/:(?=[^:]*$)/);
+      if (!byGroup.has(jid)) byGroup.set(jid, { ...(this.store.groupSettings(jid).xp || {}) });
+      const xp = byGroup.get(jid);
+      xp[sender] = (xp[sender] || 0) + add;
+    }
+    this.xpPending.clear();
+    for (const [jid, xp] of byGroup) this.store.setGroupSetting(jid, { xp });
+  }
+
   async claimTurn(record) {
     if (!this.config.ignoreNumbers.length || !record.id) return true;
     const own = String(this.sock?.user?.id || '').split(/[:@]/)[0];
@@ -350,7 +370,8 @@ export class WhatsAppGateway {
       this.rawMessages.delete(this.rawMessages.keys().next().value);
     }
     if (record.fromMe) return;
-    if (['imageMessage', 'audioMessage', 'videoMessage', 'stickerMessage', 'documentMessage'].includes(record.type)) {
+    if (['imageMessage', 'audioMessage', 'videoMessage', 'stickerMessage', 'documentMessage'].includes(record.type)
+      && (record.isGroup || this.config.ownerNumbers.includes(record.sender))) {
       await this.downloadIncomingMedia(msg, record).catch((e) => this.log.error('[media] unduh:', e.message));
       if (!record.text) {
         const label = { imageMessage: 'gambar', audioMessage: 'voice note', videoMessage: 'video', stickerMessage: 'stiker', documentMessage: 'dokumen' }[record.type];
@@ -377,9 +398,12 @@ export class WhatsAppGateway {
     const isOwner = this.config.ownerNumbers.includes(record.sender);
     if (record.isGroup && !isOwner) {
       const cfgXp = this.store.groupSettings(record.jid);
-      const xp = { ...(cfgXp.xp || {}) };
-      xp[record.sender] = (xp[record.sender] || 0) + 1;
-      this.store.setGroupSetting(record.jid, { xp });
+      this.xpPending = this.xpPending || new Map();
+      const xpKey = `${record.jid}:${record.sender}`;
+      this.xpPending.set(xpKey, (this.xpPending.get(xpKey) || 0) + 1);
+      if (!this.xpTimer) {
+        this.xpTimer = setTimeout(() => { this.xpTimer = null; this.flushXp(); }, 30_000);
+      }
       if (cfgXp.moderation) {
         this.flood = this.flood || new Map();
         const key = `${record.jid}:${record.sender}`;
@@ -397,8 +421,9 @@ export class WhatsAppGateway {
           return;
         }
       }
-      const quiz = cfgXp.quiz;
-      if (quiz && record.text && record.text.trim().toLowerCase() === quiz.answer.toLowerCase()) {
+      const quiz = this.store.groupSettings(record.jid).quiz;
+      if (quiz && Date.now() - quiz.at < 600_000 && !this.config.ignoreNumbers.includes(record.sender)
+          && record.text && record.text.trim().toLowerCase() === quiz.answer.toLowerCase()) {
         const xp2 = { ...(this.store.groupSettings(record.jid).xp || {}) };
         xp2[record.sender] = (xp2[record.sender] || 0) + 10;
         this.store.setGroupSetting(record.jid, { quiz: null, xp: xp2 });
@@ -462,6 +487,13 @@ export class WhatsAppGateway {
       return;
     }
     if (!isOwner && !this.rateAllowed(record.sender)) return;
+    const slowSecs = settings.slowmodeSecs || 0;
+    if (!isOwner && slowSecs > 0) {
+      this.slowLast = this.slowLast || new Map();
+      const key = `${record.jid}:${record.sender}`;
+      if (Date.now() - (this.slowLast.get(key) || 0) < slowSecs * 1000) return;
+      this.slowLast.set(key, Date.now());
+    }
     if (detected.via === 'always' || detected.via === 'ngobrol' || this.aiInFlight.has(record.jid)) {
       this.scheduleAlways(record);
       return;
@@ -789,7 +821,7 @@ export class WhatsAppGateway {
       if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
       const msgs = this.store.messages(record.jid, 300);
       const text = msgs.map((m) =>
-        `[${new Date(m.timestamp * 1000).toISOString()}] ${m.pushName || m.sender}: ${m.text}`).join('\n');
+        `[${new Date(m.timestamp * 1000).toISOString()}] ${m.pushName || m.sender}: ${String(m.text || '').replace(/\n?\[MEDIA MASUK:[^\]]*\]/g, '')}`).join('\n');
       await this.sendMedia(record.jid, {
         type: 'document', base64: Buffer.from(text).toString('base64'),
         fileName: 'riwayat-grup.txt', mimetype: 'text/plain',
@@ -824,6 +856,10 @@ export class WhatsAppGateway {
     if (command.name === 'webhook') {
       if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
       const url = command.arg.trim();
+      if (url !== 'off' && !isSafeWebhookUrl(url)) {
+        await reply('URL webhook tidak valid / tidak boleh localhost atau IP privat cuy.');
+        return;
+      }
       this.store.setGroupSetting(record.jid, { webhookUrl: url === 'off' ? '' : url });
       await reply(url === 'off' ? '*🔗 Webhook OFF*' : `*🔗 Webhook dipasang*\n\nEvent pesan grup diteruskan ke ${url}`);
       return;
@@ -1145,6 +1181,9 @@ export class WhatsAppGateway {
     const sock = this.ensureConnected();
     const target = assertJid(jid);
     const text = [title ? `*${title}*` : '', body].filter(Boolean).join('\n\n');
+    if (process.env.RICH_MODE === 'off' || !buttons.length) {
+      return this.sendText(target, text, { quotedId, mentions });
+    }
     try {
       const sent = await sock.sendMessage(target, {
         text: truncate(text, 8000),

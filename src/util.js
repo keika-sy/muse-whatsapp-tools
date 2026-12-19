@@ -134,3 +134,19 @@ export function parseReact(text) {
   if (!match) return { text: raw, emoji: '' };
   return { text: raw.slice(match[0].length), emoji: match[1].trim() };
 }
+
+/** URL webhook aman: http/https publik saja, bukan localhost/IP privat. */
+export function isSafeWebhookUrl(raw) {
+  let url;
+  try { url = new URL(String(raw || '')); } catch { return false; }
+  if (!['http:', 'https:'].includes(url.protocol)) return false;
+  const host = url.hostname.toLowerCase();
+  if (host === 'localhost' || host.endsWith('.local') || host === '::1') return false;
+  const m = host.match(/^(\d+)\.(\d+)\.(\d+)\.(\d+)$/);
+  if (m) {
+    const [a, b] = [Number(m[1]), Number(m[2])];
+    if (a === 10 || a === 127 || a === 0 || (a === 172 && b >= 16 && b <= 31) ||
+        (a === 192 && b === 168) || (a === 169 && b === 254)) return false;
+  }
+  return true;
+}

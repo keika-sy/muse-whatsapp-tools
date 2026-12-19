@@ -267,3 +267,15 @@ npm test
 ```
 
 Mode tes tanpa WhatsApp (API + MCP saja): `WA_DISABLED=1 npm start`.
+
+## Fitur v0.7–v0.11
+
+- Media masuk (gambar/VN/video/stiker/dokumen) diunduh gateway; worker
+  melihat gambar dan mentranskrip VN sebelum menjawab.
+- Kartu rich native-flow untuk help (menu single-select), kuis, statistik,
+  level, dan pilihan jawaban AI. `RICH_MODE=off` memaksa teks biasa.
+- Statistik grup, export riwayat, plugin perintah custom, webhook keluar
+  (URL publik saja), ngobrol harian terjadwal.
+- XP/level anggota, kuis cepat, pin pesan, pesan terjadwal, anti-flood,
+  slowmode, goodbye.
+- Klaim giliran antar-AI deterministik untuk jawaban dan perintah.
