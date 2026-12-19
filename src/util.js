@@ -119,7 +119,7 @@ export function parseMentionTokens(text) {
 /** Penanda reaksi di awal jawaban AI: [REACT: 🔥] -> react ke pesan pemicu. */
 export function parseReact(text) {
   const raw = String(text || '');
-  const match = raw.match(/^\[REACT:\s*([^\]]{1,8})\]\s*/i);
+  const match = raw.match(/^\s*\[REACT:\s*([^\]]{1,8})\]\s*/i);
   if (!match) return { text: raw, emoji: '' };
   return { text: raw.slice(match[0].length), emoji: match[1].trim() };
 }
