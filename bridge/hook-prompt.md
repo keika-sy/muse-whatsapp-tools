@@ -1,3 +1,7 @@
+Versi prompt hook: 2 (akses penuh owner). Kalau prompt terdaftar di hook
+muse-wa-bridge-queue versinya lebih lama dari berkas ini, perbarui hook-nya
+— berkas ini saja tidak cukup, yang berlaku adalah prompt terdaftar.
+
 Pengguna meminta WhatsApp grup terhubung LANGSUNG ke Muse (kamu sendiri),
 bukan custom provider/model lain. Gateway Baileys mengirim pertanyaan grup
 ke antrean muse-bridge di VM ini; kamu adalah Muse yang menjawabnya.

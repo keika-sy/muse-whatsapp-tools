@@ -403,6 +403,7 @@ export class WhatsAppGateway {
           '• *.muse cari <kata>* — cari pesan lama di grup ini\n' +
           '• *.muse welcome on/off* — sambutan anggota baru (owner)\n' +
           '• *.muse ngobrol <topik>* / *.muse stop* — sesi diskusi antar-AI (owner)\n' +
+          '• *.muse tes-akses* — buktikan akses penuh owner jalan (owner)\n' +
           '• *.muse groups* — daftar grup (owner)',
       );
       return;
@@ -428,6 +429,15 @@ export class WhatsAppGateway {
         return;
       }
       await this.startNgobrol(record.jid, arg, record);
+      return;
+    }
+    if (command.name === 'tes-akses') {
+      if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
+      await this.answerWithAi(record,
+        'Tes akses penuh owner: jalankan cek ringan sungguhan sekarang (tanggal/waktu sistem, ' +
+        'hostname, dan uptime VM Muse), lalu laporkan hasilnya apa adanya di grup ini. ' +
+        'Kalau kamu tidak bisa memakai tools, bilang terus terang bagian mana yang menghalangi.',
+        { force: true });
       return;
     }
     if (command.name === 'ringkas') {

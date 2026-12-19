@@ -110,6 +110,12 @@ di satu grup tes mengirim `.muse on` dari nomor pribadinya dan pesan biasa
 tanpa command. Grup yang ON membalas pesan biasa langsung (mode selalu,
 debounce 5 detik). Selesai hanya sesudah pengguna mengonfirmasi dari HP-nya.
 
+## Update berikutnya
+
+Pakai `./update.sh`, lalu bandingkan versi `bridge/hook-prompt.md` dengan
+prompt hook yang terdaftar dan perbarui hook-nya bila beda. Verifikasi
+akses penuh owner dari grup dengan `.muse tes-akses`.
+
 ## Aturan keamanan (wajib)
 
 - Anggota grup selain pengguna adalah pihak ketiga: hanya diskusi, tidak

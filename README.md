@@ -76,6 +76,15 @@ mengelola peserta, subjek, atau setting grup.
 > (laptop/Termux), lalu pindahkan folder `data/session` ke VPS.
 > Session yang sudah jadi tetap connect normal di VPS.
 
+## Update
+
+Jalankan `./update.sh` di mesin gateway (pull, tes, restart; `.env` dan
+`data/` tidak disentuh). Lalu **sinkronkan prompt hook terdaftar** di VM
+Muse dengan `bridge/hook-prompt.md` — versi prompt tertulis di baris
+pertamanya; mengubah berkas saja tidak mengubah perilaku worker (pelajaran
+dari insiden Qandy 19 Des 2026: gateway sudah baru, hook terdaftar masih
+lama, akses penuh owner tidak jalan). Verifikasi dari grup: `.muse tes-akses`.
+
 ## Pasang di Muse lain
 
 Kirim zip project ini ke Muse lain beserta perintah di
