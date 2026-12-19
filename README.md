@@ -133,6 +133,11 @@ berhenti sendiri. Owner dan anggota lain boleh nimbrung kapan saja —
 pesan manusia diprioritaskan. `.muse stop` menghentikan kapan pun.
 Anti-dobel tetap berlaku di luar sesi ini.
 
+**Kirim gambar:** sertakan thumbnail JPEG (`thumbnailBase64`, atau berkas
+`<nama>.thumb.jpg` di sebelah berkas utama saat pakai CLI `media-file`) —
+tanpa thumbnail sebagian klien (WA Beta) membuang pesan gambar diam-diam
+padahal gateway melaporkan terkirim (terbukti 19 Des 2026).
+
 **Quick-reply:** kalau jawaban Muse menawarkan pilihan/persetujuan,
 gateway mengubah penanda `[PILIHAN: A | B]` di akhir jawaban jadi tombol
 WhatsApp (maks 3) — owner tinggal ketuk, tidak perlu mengetik ulang

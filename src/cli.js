@@ -40,9 +40,18 @@ async function main() {
         : ['mp4', 'mov', 'webm'].includes(ext) ? 'video'
         : ['mp3', 'ogg', 'opus', 'm4a', 'wav'].includes(ext) ? 'audio' : 'document';
       const data = await readFile(rest[1]);
+      // Thumbnail JPEG wajib untuk gambar: tanpa itu sebagian klien (WA Beta)
+      // membuang pesan gambar diam-diam. --thumb <path> atau berkas
+      // <nama>.thumb.jpg di sebelahnya dipakai otomatis.
+      let thumbnailBase64 = '';
+      const args = rest.slice(2);
+      const thumbIdx = args.indexOf('--thumb');
+      const thumbPath = thumbIdx >= 0 ? args[thumbIdx + 1] : String(rest[1]).replace(/\.[^.]+$/, '.thumb.jpg');
+      if (thumbIdx >= 0) args.splice(thumbIdx, 2);
+      try { thumbnailBase64 = (await readFile(thumbPath)).toString('base64'); } catch { /* tanpa thumbnail */ }
       return print(await api('POST', '/send-media', {
-        jid: rest[0], type, base64: data.toString('base64'),
-        caption: rest.slice(2).join(' '), fileName: String(rest[1]).split('/').pop(),
+        jid: rest[0], type, base64: data.toString('base64'), thumbnailBase64,
+        caption: args.join(' '), fileName: String(rest[1]).split('/').pop(),
       }));
     }
     case 'buttons':
