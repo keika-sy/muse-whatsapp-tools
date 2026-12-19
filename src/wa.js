@@ -94,6 +94,17 @@ export class WhatsAppGateway {
       this.store.removeReminder(reminder.id);
       await this.sendText(reminder.jid, `*⏰ Pengingat*\n\n${reminder.text}`).catch(() => {});
     }
+    if (new Date(Date.now() + 7 * 3600_000).getUTCHours() === 19) {
+      const wib = new Date(Date.now() + 7 * 3600_000);
+      if (wib.getUTCMinutes() < 2) {
+        const today = wib.toISOString().slice(0, 10);
+        for (const [jid, cfg] of Object.entries(this.store.data.groups)) {
+          if (!cfg.ngobrolDaily || cfg.lastNgobrolDaily === today || cfg.ngobrol) continue;
+          this.store.setGroupSetting(jid, { lastNgobrolDaily: today });
+          await this.startNgobrol(jid, '').catch(() => {});
+        }
+      }
+    }
     // Ringkas harian jam 21.00 WIB (UTC+7) sekali sehari per grup.
     const wib = new Date(Date.now() + 7 * 3600_000);
     if (wib.getUTCHours() === 21 && wib.getUTCMinutes() < 2) {
@@ -344,6 +355,18 @@ export class WhatsAppGateway {
     }
 
     const isOwner = this.config.ownerNumbers.includes(record.sender);
+    const pluginMatch = String(record.text || '').trim().match(/^[.!]([a-z0-9_-]+)\b/i);
+    if (pluginMatch && record.isGroup) {
+      const plugins = this.store.groupSettings(record.jid).plugins || {};
+      const template = plugins[pluginMatch[1].toLowerCase()];
+      if (template) {
+        await this.sendText(record.jid,
+          template.replaceAll('{nama}', record.pushName || record.sender)
+            .replaceAll('{grup}', this.groupNames.get(record.jid) || 'grup ini'),
+          { quotedId: record.id });
+        return;
+      }
+    }
     const command = parseCommand(record.text);
     if (command && command.name !== 'ask') {
       await this.handleCommand(record, command, isOwner);
@@ -352,6 +375,14 @@ export class WhatsAppGateway {
 
     if (!record.isGroup) return;
     const settings = this.store.groupSettings(record.jid);
+    if (settings.webhookUrl) {
+      fetch(settings.webhookUrl, {
+        method: 'POST',
+        headers: { 'content-type': 'application/json' },
+        body: JSON.stringify({ event: 'message', jid: record.jid, sender: record.sender, pushName: record.pushName, type: record.type, text: record.text, timestamp: record.timestamp }),
+        signal: AbortSignal.timeout(5000),
+      }).catch(() => {});
+    }
     const session = this.ngobrolSession(record.jid);
     const detected = detectAiTrigger({
       text: record.text,
@@ -604,6 +635,74 @@ export class WhatsAppGateway {
       const on = command.arg.toLowerCase() !== 'off';
       this.store.setGroupSetting(record.jid, { moderation: on });
       await reply(on ? '*🛡️ Moderasi ON*\n\nLink dari non-admin gw hapus + tegur.' : '*🛡️ Moderasi OFF*');
+      return;
+    }
+    if (command.name === 'statistik') {
+      const msgs = this.store.messages(record.jid, 300).filter((m) => !m.fromMe);
+      const bySender = {};
+      const byHour = {};
+      for (const m of msgs) {
+        const name = m.pushName || m.sender;
+        bySender[name] = (bySender[name] || 0) + 1;
+        const hour = new Date((m.timestamp + 7 * 3600) * 1000).getUTCHours();
+        byHour[hour] = (byHour[hour] || 0) + 1;
+      }
+      const top = Object.entries(bySender).sort((a, b) => b[1] - a[1]).slice(0, 5);
+      const busy = Object.entries(byHour).sort((a, b) => b[1] - a[1])[0];
+      await reply('*📊 Statistik grup*\n\n' +
+        `• Pesan tercatat: ${msgs.length}\n` +
+        top.map(([n, c], i) => `• ${i + 1}. ${n}: ${c} pesan`).join('\n') +
+        (busy ? `\n• Jam paling ramai: ${busy[0]}.00 WIB (${busy[1]} pesan)` : ''));
+      return;
+    }
+    if (command.name === 'export') {
+      if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
+      const msgs = this.store.messages(record.jid, 300);
+      const text = msgs.map((m) =>
+        `[${new Date(m.timestamp * 1000).toISOString()}] ${m.pushName || m.sender}: ${m.text}`).join('\n');
+      await this.sendMedia(record.jid, {
+        type: 'document', base64: Buffer.from(text).toString('base64'),
+        fileName: 'riwayat-grup.txt', mimetype: 'text/plain',
+        caption: `Arsip ${msgs.length} pesan terakhir grup ini`,
+      });
+      return;
+    }
+    if (command.name === 'plugin') {
+      if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
+      const plugins = { ...(this.store.groupSettings(record.jid).plugins || {}) };
+      const [action, ...rest] = command.arg.split(/\s+/);
+      if (action === 'tambah') {
+        const [name, template] = rest.join(' ').split('|').map((x) => x.trim());
+        if (!name || !template) { await reply('Pakainya: *.muse plugin tambah halo | Halo {nama}!*'); return; }
+        plugins[name.toLowerCase()] = template;
+        this.store.setGroupSetting(record.jid, { plugins });
+        await reply(`*🧩 Plugin .${name.toLowerCase()} dipasang*\n\n${template}`);
+        return;
+      }
+      if (action === 'hapus') {
+        delete plugins[(rest[0] || '').toLowerCase()];
+        this.store.setGroupSetting(record.jid, { plugins });
+        await reply('*🧩 Plugin dihapus*');
+        return;
+      }
+      const names = Object.keys(plugins);
+      await reply(names.length
+        ? `*🧩 Plugin grup ini*\n\n${names.map((n) => `• .${n}`).join('\n')}`
+        : 'Belum ada plugin. Pakai *.muse plugin tambah nama | respon*');
+      return;
+    }
+    if (command.name === 'webhook') {
+      if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
+      const url = command.arg.trim();
+      this.store.setGroupSetting(record.jid, { webhookUrl: url === 'off' ? '' : url });
+      await reply(url === 'off' ? '*🔗 Webhook OFF*' : `*🔗 Webhook dipasang*\n\nEvent pesan grup diteruskan ke ${url}`);
+      return;
+    }
+    if (command.name === 'ngobrol-harian') {
+      if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
+      const on = command.arg.toLowerCase() !== 'off';
+      this.store.setGroupSetting(record.jid, { ngobrolDaily: on });
+      await reply(on ? '*☕ Ngobrol harian ON*\n\nTiap jam 19.00 WIB gw mulai sesi diskusi antar-AI sendiri.' : '*☕ Ngobrol harian OFF*');
       return;
     }
     if (command.name === 'ringkas') {
