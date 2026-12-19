@@ -9,7 +9,7 @@ import { detectAiTrigger, parseCommand } from '../src/commands.js';
 import { handleRpc } from '../src/mcp.js';
 import { Store } from '../src/store.js';
 import { listTools } from '../src/tools.js';
-import { extractText, senderNumber, parseChoices } from '../src/util.js';
+import { extractText, senderNumber, parseChoices, parseMentionTokens } from '../src/util.js';
 
 test('parseCommand membedakan perintah kendali dan pertanyaan', () => {
   assert.deepEqual(parseCommand('.muse on'), { name: 'on', arg: '' });
@@ -111,6 +111,11 @@ test('parseChoices mengubah penanda pilihan jadi tombol', () => {
   assert.deepEqual(parsed.choices, ['Setuju, lanjut', 'Nanti saja']);
   assert.deepEqual(parseChoices('jawaban biasa').choices, []);
   assert.equal(parseChoices('x [PILIHAN: a|b|c|d]').choices.length, 3);
+});
+
+test('parseMentionTokens mengambil token mention dari teks', () => {
+  assert.deepEqual(parseMentionTokens('Halo @867051314767696 dan @6285894697394'), ['867051314767696', '6285894697394']);
+  assert.deepEqual(parseMentionTokens('tanpa mention'), []);
 });
 
 test('senderNumber mengutamakan nomor asli di balik LID', () => {

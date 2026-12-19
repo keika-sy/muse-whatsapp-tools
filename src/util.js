@@ -106,3 +106,12 @@ export function parseChoices(text) {
   if (!choices.length) return { text: raw, choices: [] };
   return { text: raw.slice(0, match.index).trimEnd(), choices };
 }
+
+/**
+ * Mention di teks jawaban AI ditulis @<angka>: nomor WA (628...) atau
+ * ID LID peserta grup. Gateway mengubahnya jadi mention sungguhan
+ * (mentionedJid) supaya tampil sebagai nama, bukan angka mentah.
+ */
+export function parseMentionTokens(text) {
+  return [...String(text || '').matchAll(/@(\d{8,20})\b/g)].map((m) => m[1]);
+}

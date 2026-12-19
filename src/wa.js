@@ -12,6 +12,7 @@ import {
   toUserJid,
   truncate,
   parseChoices,
+  parseMentionTokens,
 } from './util.js';
 import { detectAiTrigger, parseCommand } from './commands.js';
 
@@ -545,11 +546,12 @@ export class WhatsAppGateway {
         isOwner: this.config.ownerNumbers.includes(record.sender),
       });
       const parsed = parseChoices(answer);
+      const mentions = this.resolveMentions(parsed.text);
       if (parsed.choices.length) {
-        await this.sendButtons(record.jid, parsed.text, parsed.choices, { quotedId: record.id })
-          .catch(() => this.sendText(record.jid, answer, { quotedId: record.id }));
+        await this.sendButtons(record.jid, parsed.text, parsed.choices, { quotedId: record.id, mentions })
+          .catch(() => this.sendText(record.jid, answer, { quotedId: record.id, mentions }));
       } else {
-        await this.sendText(record.jid, answer, { quotedId: record.id });
+        await this.sendText(record.jid, answer, { quotedId: record.id, mentions });
       }
       const session = this.store.groupSettings(record.jid).ngobrol;
       if (session) {
@@ -632,6 +634,14 @@ export class WhatsAppGateway {
     };
   }
 
+  resolveMentions(text) {
+    return parseMentionTokens(text).map((token) => {
+      const lid = `${token}@lid`;
+      if (this.store.numberForLid(lid)) return lid;
+      return token.length <= 15 ? `${token}@s.whatsapp.net` : lid;
+    });
+  }
+
   async sendText(jid, text, { mentions = [], quotedId = '' } = {}) {
     const sock = this.ensureConnected();
     const target = assertJid(jid);
@@ -664,7 +674,7 @@ export class WhatsAppGateway {
   }
 
   /** Tombol quick-reply: ketukan masuk lagi sebagai pesan teks berisi label. */
-  async sendButtons(jid, text, choices, { footer = 'Ketuk salah satu', quotedId = '' } = {}) {
+  async sendButtons(jid, text, choices, { footer = 'Ketuk salah satu', quotedId = '', mentions = [] } = {}) {
     const sock = this.ensureConnected();
     const target = assertJid(jid);
     const labels = (choices || []).map((c) => String(c).trim()).filter(Boolean).slice(0, 3);
@@ -680,6 +690,7 @@ export class WhatsAppGateway {
           type: 1,
         })),
         headerType: 1,
+        ...(mentions.length ? { mentions } : {}),
       },
       { quoted: this.quotedMessage(target, quotedId) },
     );
