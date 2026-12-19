@@ -65,6 +65,14 @@ export const TOOLS = [
       quotedId: { type: 'string' },
     }, ['jid', 'name', 'values'],
     (api, args) => api('POST', '/send-poll', args)),
+  tool('wa_send_poll', 'Kirim polling grup (judul + 2-12 pilihan).',
+    {
+      jid: jidProp,
+      name: { type: 'string' },
+      values: { type: 'array', items: { type: 'string' } },
+      selectableCount: { type: 'number' },
+    }, ['jid', 'name', 'values'],
+    (api, args) => api('POST', '/send-poll', args)),
   tool('wa_broadcast', 'Kirim teks yang sama ke banyak grup/chat berurutan dengan jeda. Butuh confirm: true.',
     {
       jids: { type: 'array', items: { type: 'string' } },

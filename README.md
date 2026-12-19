@@ -138,6 +138,16 @@ Anti-dobel tetap berlaku di luar sesi ini.
 tanpa thumbnail sebagian klien (WA Beta) membuang pesan gambar diam-diam
 padahal gateway melaporkan terkirim (terbukti 19 Des 2026).
 
+**Fitur grup v0.6.0:** voice note (CLI `media-file --ptt`), stiker
+(`--stiker`, webp), polling (`.muse poll Judul | Opsi 1, Opsi 2` /
+`wa_send_poll`), pengingat terjadwal (`.muse ingetin 30 menit <pesan>`),
+ringkas harian 21.00 WIB (`.muse ringkas-harian on`), persona per grup
+(`.muse persona <gaya>`), memory grup (`.muse ingat/fakta/lupa`),
+moderasi anti-link (`.muse moderasi on`), reaksi otomatis AI
+(`[REACT: emoji]`), klaim giliran antar-AI (react 🤖 sebelum menjawab,
+AI lain yang mengklaim duluan menang), dashboard web di `/ui`, dan
+multi-akun via `deploy/multi-account.sh` (satu proses per nomor).
+
 **Quick-reply:** kalau jawaban Muse menawarkan pilihan/persetujuan,
 gateway mengubah penanda `[PILIHAN: A | B]` di akhir jawaban jadi tombol
 WhatsApp (maks 3) — owner tinggal ketuk, tidak perlu mengetik ulang
@@ -186,7 +196,7 @@ MCP Muse:
 }
 ```
 
-Tools yang tersedia (21): `wa_status`, `wa_list_groups`, `wa_group_info`,
+Tools yang tersedia (22): `wa_status`, `wa_list_groups`, `wa_group_info`,
 `wa_get_messages`, `wa_search_messages`, `wa_send_text`, `wa_send_buttons`
 (tombol quick-reply), `wa_send_media`,
 `wa_broadcast`, `wa_react`, `wa_delete_message`, `wa_edit_message`,

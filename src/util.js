@@ -115,3 +115,11 @@ export function parseChoices(text) {
 export function parseMentionTokens(text) {
   return [...String(text || '').matchAll(/@(\d{8,20})\b/g)].map((m) => m[1]);
 }
+
+/** Penanda reaksi di awal jawaban AI: [REACT: 🔥] -> react ke pesan pemicu. */
+export function parseReact(text) {
+  const raw = String(text || '');
+  const match = raw.match(/^\[REACT:\s*([^\]]{1,8})\]\s*/i);
+  if (!match) return { text: raw, emoji: '' };
+  return { text: raw.slice(match[0].length), emoji: match[1].trim() };
+}

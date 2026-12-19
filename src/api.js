@@ -79,10 +79,9 @@ export function createApiServer({ gateway, store, config }) {
     ['POST', /^\/send$/, async (body) =>
       gateway.sendText(body.jid, body.text, { mentions: body.mentions || [], quotedId: body.quotedId || '' })],
     ['POST', /^\/send-media$/, async (body) => gateway.sendMedia(body.jid, body)],
+    ['POST', /^\/send-poll$/, async (body) => gateway.sendPoll(body.jid, body.name, body.values, body)],
     ['POST', /^\/send-buttons$/, async (body) =>
       gateway.sendButtons(body.jid, body.text, body.choices, { footer: body.footer, quotedId: body.quotedId || '' })],
-    ['POST', /^\/send-poll$/, async (body) =>
-      gateway.sendPoll(body.jid, body.name, body.values, { selectableCount: body.selectableCount, quotedId: body.quotedId || '' })],
     ['POST', /^\/broadcast$/, async (body) => {
       if (body.confirm !== true) {
         throw Object.assign(new Error('Broadcast butuh confirm: true'), { statusCode: 400 });
@@ -100,6 +99,10 @@ export function createApiServer({ gateway, store, config }) {
   return http.createServer(async (req, res) => {
     try {
       const url = new URL(req.url, 'http://localhost');
+      if (req.method === 'GET' && (url.pathname === '/ui' || url.pathname === '/')) {
+        res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+        return res.end(DASHBOARD_HTML);
+      }
       if (req.method === 'GET' && url.pathname === '/health') {
         return sendJson(res, 200, { ok: true, state: gateway.status().state });
       }
@@ -120,3 +123,26 @@ export function createApiServer({ gateway, store, config }) {
     }
   });
 }
+
+const DASHBOARD_HTML = `<!doctype html><html lang="id"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Muse WA Tools</title>
+<style>body{font-family:system-ui;background:#0b141a;color:#e9edef;margin:0;padding:24px}
+.card{background:#1f2c34;border-radius:16px;padding:18px;margin:12px 0}
+h1{font-size:20px}.ok{color:#00a884}.muted{color:#8696a0}li{margin:6px 0}</style></head>
+<body><h1>🤖 Muse WA Tools</h1><div class="card" id="status">Memuat…</div>
+<div class="card"><b>Grup</b><ul id="groups"></ul></div>
+<script>
+const token = localStorage.getItem('waToken') || prompt('Token API (data/api-token.txt)');
+localStorage.setItem('waToken', token);
+const h = { authorization: 'Bearer ' + token };
+fetch('/status', { headers: h }).then(r => r.json()).then(s => {
+  document.getElementById('status').innerHTML =
+    'Koneksi: <b class="ok">' + s.state + '</b><br>Akun: ' + (s.me || '-') +
+    '<br>AI: ' + (s.aiConfigured ? s.aiModel : 'mati') + '<br>Uptime: ' + s.uptimeSec + ' dtk';
+});
+fetch('/groups', { headers: h }).then(r => r.json()).then(d => {
+  document.getElementById('groups').innerHTML = (d.groups || []).map(g =>
+    '<li>' + g.subject + ' <span class="muted">AI ' + (g.aiEnabled ? 'ON ' + g.aiMode : 'OFF') + '</span></li>').join('');
+});
+</script></body></html>`;

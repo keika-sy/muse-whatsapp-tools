@@ -19,6 +19,7 @@ import {
   truncate,
   parseChoices,
   parseMentionTokens,
+  parseReact,
 } from './util.js';
 import { detectAiTrigger, parseCommand } from './commands.js';
 
@@ -74,11 +75,36 @@ export class WhatsAppGateway {
   }
 
   async start() {
+    if (!this.scheduler) {
+      this.scheduler = setInterval(() => this.runScheduler().catch((e) => this.log.error('[scheduler]', e.message)), 30_000);
+      this.scheduler.unref?.();
+    }
     if (this.config.waDisabled) {
       this.log.log('[wa] WA_DISABLED=1 — API jalan tanpa koneksi WhatsApp.');
       return;
     }
     await this.connect();
+  }
+
+  async runScheduler() {
+    if (this.state !== 'open') return;
+    for (const reminder of this.store.dueReminders()) {
+      this.store.removeReminder(reminder.id);
+      await this.sendText(reminder.jid, `*⏰ Pengingat*\n\n${reminder.text}`).catch(() => {});
+    }
+    // Ringkas harian jam 21.00 WIB (UTC+7) sekali sehari per grup.
+    const wib = new Date(Date.now() + 7 * 3600_000);
+    if (wib.getUTCHours() === 21 && wib.getUTCMinutes() < 2) {
+      const today = wib.toISOString().slice(0, 10);
+      for (const [jid, cfg] of Object.entries(this.store.data.groups)) {
+        if (!cfg.dailySummary || cfg.lastDailySummary === today) continue;
+        this.store.setGroupSetting(jid, { lastDailySummary: today });
+        const record = { id: '', jid, isGroup: true, sender: this.config.ownerNumbers[0] || '', pushName: 'owner', text: '' };
+        await this.answerWithAi(record,
+          'Ringkas harian: rangkum diskusi grup hari ini dari konteks di atas — poin penting, keputusan, pertanyaan belum terjawab. Awali dengan judul *🌙 Ringkasan hari ini*.',
+          { force: true }).catch(() => {});
+      }
+    }
   }
 
   async connect() {
@@ -120,6 +146,16 @@ export class WhatsAppGateway {
         if (type !== 'notify') return;
         for (const msg of messages) {
           this.handleMessage(msg).catch((error) => this.log.error('[wa] handleMessage:', error.message));
+        }
+      });
+      sock.ev.on('messages.reaction', (reactions) => {
+        for (const item of reactions || []) {
+          const key = item.key || {};
+          const who = numberFromJid(key.participant || key.remoteJid || '');
+          if (item.reaction?.text === '🤖' && key.id) {
+            this.claims = this.claims || new Map();
+            if (!this.claims.has(key.id)) this.claims.set(key.id, { who, at: Date.now() });
+          }
         }
       });
       sock.ev.on('group-participants.update', (update) => {
@@ -261,6 +297,16 @@ export class WhatsAppGateway {
       this.rawMessages.delete(this.rawMessages.keys().next().value);
     }
     if (record.fromMe || !record.text) return;
+    if (record.isGroup && this.store.groupSettings(record.jid).moderation
+      && !this.config.ownerNumbers.includes(record.sender)
+      && !this.config.ignoreNumbers.includes(record.sender)
+      && /https?:\/\//i.test(record.text)) {
+      await this.deleteMessage(record.jid, record.id, { participant: record.participant }).catch(() => {});
+      await this.sendText(record.jid,
+        `*🛡️ Moderasi*\n\n@${record.sender} link dari non-admin gw hapus ya cuy. Minta izin admin dulu kalau mau share.`,
+        { mentions: [`${record.sender}@s.whatsapp.net`] }).catch(() => {});
+      return;
+    }
 
     const isOwner = this.config.ownerNumbers.includes(record.sender);
     const command = parseCommand(record.text);
@@ -317,7 +363,7 @@ export class WhatsAppGateway {
     pending.records.push(record);
     clearTimeout(pending.timer);
     const wait = Math.max(extraDelayMs, Math.min(5000, pending.firstAt + 20_000 - now));
-    pending.timer = setTimeout(() => {
+    pending.timer = setTimeout(async () => {
       if (this.aiInFlight.has(record.jid)) {
         // Jawaban sebelumnya belum terkirim: gabung, jangan jawab dobel.
         pending.timer = setTimeout(() => this.scheduleAlwaysFlush(record.jid), 10_000);
@@ -331,6 +377,16 @@ export class WhatsAppGateway {
         .join('\n');
       const session = this.ngobrolSession(record.jid);
       if (session) prompt = this.ngobrolPrompt(session, prompt, latest.pushName || latest.sender);
+      if (!session && this.config.ignoreNumbers.length && latest.id
+        && !this.config.ignoreNumbers.includes(latest.sender)) {
+        // Klaim giliran antar-AI: react 🤖, tunggu 2,5 dtk; kalau AI lain
+        // mengklaim pesan yang sama lebih dulu, kita minggir.
+        const claimedAt = Date.now();
+        await this.react(record.jid, latest.id, '🤖').catch(() => {});
+        await sleep(2500);
+        const rival = this.claims?.get(latest.id);
+        if (rival && this.config.ignoreNumbers.includes(rival.who) && rival.at < claimedAt) return;
+      }
       this.answerWithAi(latest, prompt, { excludeIds: new Set(records.map((item) => item.id)) })
         .catch((error) => this.log.error('[ai] always:', error.message));
     }, wait);
@@ -415,6 +471,12 @@ export class WhatsAppGateway {
           '• *.muse welcome on/off* — sambutan anggota baru (owner)\n' +
           '• *.muse ngobrol <topik>* / *.muse stop* — sesi diskusi antar-AI (owner)\n' +
           '• *.muse tes-akses* — buktikan akses penuh owner jalan (owner)\n' +
+          '• *.muse poll Judul | Opsi 1, Opsi 2* — polling\n' +
+          '• *.muse ingetin 30 menit <pesan>* — pengingat\n' +
+          '• *.muse ingat/fakta/lupa* — memory grup\n' +
+          '• *.muse persona <gaya>* — persona grup (owner)\n' +
+          '• *.muse moderasi on/off* — anti-link (owner)\n' +
+          '• *.muse ringkas-harian on/off* — rangkuman 21.00 WIB (owner)\n' +
           '• *.muse groups* — daftar grup (owner)',
       );
       return;
@@ -449,6 +511,64 @@ export class WhatsAppGateway {
         'hostname, dan uptime VM Muse), lalu laporkan hasilnya apa adanya di grup ini. ' +
         'Kalau kamu tidak bisa memakai tools, bilang terus terang bagian mana yang menghalangi.',
         { force: true });
+      return;
+    }
+    if (command.name === 'poll') {
+      const [title, optionsRaw] = command.arg.split('|').map((x) => x.trim());
+      const values = (optionsRaw || '').split(',').map((x) => x.trim()).filter(Boolean);
+      if (!title || values.length < 2) { await reply('Pakainya: *.muse poll Judul | Opsi 1, Opsi 2*'); return; }
+      await this.sendPoll(record.jid, title, values);
+      return;
+    }
+    if (command.name === 'ingetin') {
+      const match = command.arg.match(/^(\d+)\s*(menit|jam)?\s+(.+)$/i);
+      if (!match) { await reply('Pakainya: *.muse ingetin 30 menit <pesan>*'); return; }
+      const minutes = Number(match[1]) * (match[2]?.toLowerCase() === 'jam' ? 60 : 1);
+      const at = Date.now() + minutes * 60_000;
+      this.store.addReminder({ id: `r${Date.now()}`, jid: record.jid, text: match[3], at, by: record.sender });
+      await reply(`*⏰ Pengingat dipasang*\n\n• ${match[3]}\n• ${minutes} menit lagi di grup ini`);
+      return;
+    }
+    if (command.name === 'persona') {
+      if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
+      this.store.setGroupSetting(record.jid, { persona: command.arg });
+      await reply(command.arg ? `*🎭 Persona grup diatur*\n\n${command.arg}` : '*🎭 Persona grup direset*');
+      return;
+    }
+    if (command.name === 'ingat' || command.name === 'fakta' || command.name === 'lupa') {
+      const facts = this.store.groupSettings(record.jid).facts || [];
+      if (command.name === 'ingat') {
+        if (!command.arg) { await reply('Pakainya: *.muse ingat <fakta>*'); return; }
+        facts.push(command.arg);
+        this.store.setGroupSetting(record.jid, { facts: facts.slice(-50) });
+        await reply(`*🧠 Diingat*\n\n${command.arg}`);
+        return;
+      }
+      if (command.name === 'lupa') {
+        const index = Number(command.arg) - 1;
+        if (!facts[index]) { await reply('Nomor fakta tidak ketemu. Lihat *.muse fakta*'); return; }
+        const [removed] = facts.splice(index, 1);
+        this.store.setGroupSetting(record.jid, { facts });
+        await reply(`*🧠 Dilupakan*\n\n${removed}`);
+        return;
+      }
+      await reply(facts.length
+        ? `*🧠 Fakta grup ini*\n\n${facts.map((f, i) => `${i + 1}. ${f}`).join('\n')}`
+        : 'Belum ada fakta tersimpan. Pakai *.muse ingat <fakta>*');
+      return;
+    }
+    if (command.name === 'ringkas-harian') {
+      if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
+      const on = command.arg.toLowerCase() !== 'off';
+      this.store.setGroupSetting(record.jid, { dailySummary: on });
+      await reply(on ? '*🌙 Ringkas harian ON*\n\nTiap jam 21.00 WIB gw kirim rangkuman diskusi hari itu.' : '*🌙 Ringkas harian OFF*');
+      return;
+    }
+    if (command.name === 'moderasi') {
+      if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
+      const on = command.arg.toLowerCase() !== 'off';
+      this.store.setGroupSetting(record.jid, { moderation: on });
+      await reply(on ? '*🛡️ Moderasi ON*\n\nLink dari non-admin gw hapus + tegur.' : '*🛡️ Moderasi OFF*');
       return;
     }
     if (command.name === 'ringkas') {
@@ -534,6 +654,12 @@ export class WhatsAppGateway {
       const history = this.store
         .messages(record.jid, this.config.ai.maxHistory + 1)
         .filter((item) => item.id !== record.id && !(excludeIds && excludeIds.has(item.id)));
+      const groupCfg = this.store.groupSettings(record.jid);
+      const extraContext = [
+        groupCfg.persona ? `[PERSONA GRUP: ${groupCfg.persona}]` : '',
+        groupCfg.facts?.length ? `[FAKTA GRUP: ${groupCfg.facts.join(' | ')}]` : '',
+      ].filter(Boolean).join('\n');
+      if (extraContext) prompt = `${extraContext}\n${prompt}`;
       const ownerAsking = this.config.ownerNumbers.includes(record.sender);
       const finalPrompt = ownerAsking
         ? '[AKSES PENUH OWNER: pesan terakhir ini dari owner terverifikasi nomor WhatsApp. ' +
@@ -551,7 +677,9 @@ export class WhatsAppGateway {
         senderNumber: record.sender,
         isOwner: this.config.ownerNumbers.includes(record.sender),
       });
-      const parsed = parseChoices(answer);
+      const reacted = parseReact(answer);
+      if (reacted.emoji) await this.react(record.jid, record.id, reacted.emoji).catch(() => {});
+      const parsed = parseChoices(reacted.text);
       const mentions = this.resolveMentions(parsed.text);
       if (parsed.choices.length) {
         await this.sendButtons(record.jid, parsed.text, parsed.choices, { quotedId: record.id, mentions })
@@ -764,6 +892,18 @@ export class WhatsAppGateway {
     return { id: record.id, jid: target, name: question, values: options };
   }
 
+  async sendPoll(jid, name, values, { selectableCount = 1 } = {}) {
+    const sock = this.ensureConnected();
+    const target = assertJid(jid);
+    const options = (values || []).map((v) => String(v).trim()).filter(Boolean).slice(0, 12);
+    if (!String(name || '').trim() || options.length < 2) throw new Error('Polling butuh judul dan minimal 2 pilihan');
+    const sent = await sock.sendMessage(target, {
+      poll: { name: truncate(String(name), 200), values: options, selectableCount },
+    });
+    this.recordSentMedia(target, sent, 'poll', String(name));
+    return { id: sent?.key?.id || '', jid: target, name, values: options };
+  }
+
   async sendMedia(jid, { type, url, base64 = '', thumbnailBase64 = '', caption = '', fileName = '', mimetype = '', ptt = false }) {
     const sock = this.ensureConnected();
     const target = assertJid(jid);
@@ -782,6 +922,7 @@ export class WhatsAppGateway {
         },
         video: { video: buffer, caption },
         audio: { audio: buffer, mimetype: mimetype || 'audio/mpeg', ptt: Boolean(ptt) },
+        sticker: { sticker: buffer },
         document: {
           document: buffer,
           fileName: fileName || 'file',

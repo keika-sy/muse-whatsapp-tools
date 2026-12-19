@@ -37,7 +37,8 @@ async function main() {
     case 'media-file': {
       const { readFile } = await import('node:fs/promises');
       const ext = String(rest[1] || '').split('.').pop().toLowerCase();
-      const type = ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(ext) ? 'image'
+      const type = ext === 'webp' && rest.slice(2).includes('--stiker') ? 'sticker'
+        : ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(ext) ? 'image'
         : ['mp4', 'mov', 'webm'].includes(ext) ? 'video'
         : ['mp3', 'ogg', 'opus', 'm4a', 'wav'].includes(ext) ? 'audio' : 'document';
       const data = await readFile(rest[1]);
@@ -52,7 +53,9 @@ async function main() {
       try { thumbnailBase64 = (await readFile(thumbPath)).toString('base64'); } catch { /* tanpa thumbnail */ }
       return print(await api('POST', '/send-media', {
         jid: rest[0], type, base64: data.toString('base64'), thumbnailBase64,
-        caption: args.join(' '), fileName: String(rest[1]).split('/').pop(),
+        caption: args.filter((a) => a !== '--ptt' && a !== '--stiker').join(' '),
+        ptt: args.includes('--ptt'),
+        fileName: String(rest[1]).split('/').pop(),
       }));
     }
     case 'buttons':
@@ -62,6 +65,11 @@ async function main() {
     case 'poll':
       return print(await api('POST', '/send-poll', {
         jid: rest[0], name: rest[1], values: String(rest[2] || '').split('|').map((c) => c.trim()).filter(Boolean),
+      }));
+    case 'poll':
+      return print(await api('POST', '/send-poll', {
+        jid: rest[0], name: rest[1],
+        values: String(rest[2] || '').split('|').map((c) => c.trim()).filter(Boolean),
       }));
     case 'broadcast': {
       const toIndex = rest.indexOf('--to');

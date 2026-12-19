@@ -10,7 +10,7 @@ export class Store {
   constructor(file, { capPerChat = 300 } = {}) {
     this.file = file;
     this.capPerChat = capPerChat;
-    this.data = { messages: {}, groups: {}, lidMap: {} };
+    this.data = { messages: {}, groups: {}, lidMap: {}, reminders: [] };
     this.saveTimer = null;
     if (fs.existsSync(file)) {
       try {
@@ -19,6 +19,7 @@ export class Store {
           this.data.messages = parsed.messages || {};
           this.data.groups = parsed.groups || {};
           this.data.lidMap = parsed.lidMap || {};
+          this.data.reminders = parsed.reminders || [];
         }
       } catch {
         // File rusak: mulai bersih, jangan timpa diam-diam tanpa jejak.
@@ -87,6 +88,27 @@ export class Store {
       .filter((item) => String(item.text || '').toLowerCase().includes(needle))
       .slice(-Math.max(1, Math.min(limit, 20)))
       .reverse();
+  }
+
+  addReminder(reminder) {
+    this.data.reminders.push(reminder);
+    this.save();
+    return reminder;
+  }
+
+  dueReminders(now = Date.now()) {
+    return this.data.reminders.filter((r) => r.at <= now);
+  }
+
+  removeReminder(id) {
+    this.data.reminders = this.data.reminders.filter((r) => r.id !== id);
+    this.save();
+  }
+
+  setGroupSetting(jid, patch) {
+    this.data.groups[jid] = { ...this.groupSettings(jid), ...patch, updatedAt: Date.now() };
+    this.save();
+    return this.data.groups[jid];
   }
 
   setGroupWelcome(jid, welcome) {

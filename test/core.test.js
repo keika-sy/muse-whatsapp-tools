@@ -9,7 +9,7 @@ import { detectAiTrigger, parseCommand } from '../src/commands.js';
 import { handleRpc } from '../src/mcp.js';
 import { Store } from '../src/store.js';
 import { listTools } from '../src/tools.js';
-import { extractText, senderNumber, parseChoices, parseMentionTokens } from '../src/util.js';
+import { extractText, senderNumber, parseChoices, parseMentionTokens, parseReact } from '../src/util.js';
 
 test('parseCommand membedakan perintah kendali dan pertanyaan', () => {
   assert.deepEqual(parseCommand('.muse on'), { name: 'on', arg: '' });
@@ -116,6 +116,16 @@ test('parseChoices mengubah penanda pilihan jadi tombol', () => {
 test('parseMentionTokens mengambil token mention dari teks', () => {
   assert.deepEqual(parseMentionTokens('Halo @867051314767696 dan @6285894697394'), ['867051314767696', '6285894697394']);
   assert.deepEqual(parseMentionTokens('tanpa mention'), []);
+});
+
+test('parseReact dan pengingat store', async () => {
+  assert.deepEqual(parseReact('[REACT: 🔥] mantap'), { text: 'mantap', emoji: '🔥' });
+  const { Store } = await import('../src/store.js');
+  const store = new Store('/tmp/muse-wa-test-store.json');
+  store.addReminder({ id: 'r1', jid: '1@g.us', text: 'tes', at: Date.now() - 1000 });
+  assert.equal(store.dueReminders().length, 1);
+  store.removeReminder('r1');
+  assert.equal(store.dueReminders().length, 0);
 });
 
 test('senderNumber mengutamakan nomor asli di balik LID', () => {
