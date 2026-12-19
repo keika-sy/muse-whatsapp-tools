@@ -690,9 +690,29 @@ export class WhatsAppGateway {
     return { id: record.id, jid: target, choices: labels };
   }
 
-  async sendMedia(jid, { type, url, caption = '', fileName = '', mimetype = '', ptt = false }) {
+  async sendMedia(jid, { type, url, base64 = '', caption = '', fileName = '', mimetype = '', ptt = false }) {
     const sock = this.ensureConnected();
     const target = assertJid(jid);
+    if (base64) {
+      // Media dari berkas lokal (mis. gambar hasil generate Muse): kirim sebagai buffer.
+      const buffer = Buffer.from(String(base64), 'base64');
+      if (!buffer.length) throw new Error('Base64 media kosong');
+      if (buffer.length > 16 * 1024 * 1024) throw new Error('Media melebihi 16 MB');
+      const content = {
+        image: { image: buffer, caption },
+        video: { video: buffer, caption },
+        audio: { audio: buffer, mimetype: mimetype || 'audio/mpeg', ptt: Boolean(ptt) },
+        document: {
+          document: buffer,
+          fileName: fileName || 'file',
+          mimetype: mimetype || 'application/octet-stream',
+          caption,
+        },
+      }[type];
+      if (!content) throw new Error(`Tipe media tidak dikenal: ${type}`);
+      const sent = await sock.sendMessage(target, content);
+      return { id: sent?.key?.id || '', jid: target, type, bytes: buffer.length };
+    }
     if (!/^https?:\/\//.test(String(url || ''))) throw new Error('URL media harus http(s)');
     const content = {
       image: { image: { url }, caption },

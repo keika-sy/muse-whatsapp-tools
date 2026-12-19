@@ -8,7 +8,7 @@ const HELP = `muse-wa — kendali WhatsApp terpairing dari terminal
   muse-wa info <groupJid>
   muse-wa messages <jid> [limit]
   muse-wa search <kata...>
-  muse-wa send <jid> <teks...>\n  muse-wa buttons <jid> "<teks>" "<Pilihan 1|Pilihan 2>"
+  muse-wa send <jid> <teks...>\n  muse-wa media-file <jid> <path> [caption...]\n  muse-wa buttons <jid> "<teks>" "<Pilihan 1|Pilihan 2>"
   muse-wa broadcast --to <jid1,jid2> --confirm <teks...>
   muse-wa ai-on <groupJid> | ai-off <groupJid> | ai-panggil <groupJid>\n  muse-wa ngobrol <groupJid> [topik...] | ngobrol-stop <groupJid>
   muse-wa invite <groupJid>
@@ -33,6 +33,18 @@ async function main() {
       return print(await api('GET', `/messages/search?q=${encodeURIComponent(rest.join(' '))}`));
     case 'send':
       return print(await api('POST', '/send', { jid: rest[0], text: rest.slice(1).join(' ') }));
+    case 'media-file': {
+      const { readFile } = await import('node:fs/promises');
+      const ext = String(rest[1] || '').split('.').pop().toLowerCase();
+      const type = ['jpg', 'jpeg', 'png', 'webp', 'gif'].includes(ext) ? 'image'
+        : ['mp4', 'mov', 'webm'].includes(ext) ? 'video'
+        : ['mp3', 'ogg', 'opus', 'm4a', 'wav'].includes(ext) ? 'audio' : 'document';
+      const data = await readFile(rest[1]);
+      return print(await api('POST', '/send-media', {
+        jid: rest[0], type, base64: data.toString('base64'),
+        caption: rest.slice(2).join(' '), fileName: String(rest[1]).split('/').pop(),
+      }));
+    }
     case 'buttons':
       return print(await api('POST', '/send-buttons', {
         jid: rest[0], text: rest[1], choices: String(rest[2] || '').split('|').map((c) => c.trim()).filter(Boolean),
