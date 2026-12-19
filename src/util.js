@@ -60,6 +60,16 @@ export function unwrapMessage(message) {
   return current;
 }
 
+/** Ketukan tombol native-flow masuk sebagai interactiveResponseMessage. */
+export function nativeFlowReplyText(m) {
+  const params = m.interactiveResponseMessage?.nativeFlowResponseMessage?.paramsJson;
+  if (!params) return '';
+  try {
+    const parsed = JSON.parse(params);
+    return parsed.id || parsed.display_text || '';
+  } catch { return ''; }
+}
+
 export function extractText(message) {
   const m = unwrapMessage(message);
   return (
@@ -71,6 +81,7 @@ export function extractText(message) {
     m.buttonsResponseMessage?.selectedDisplayText ||
     m.listResponseMessage?.title ||
     m.templateButtonReplyMessage?.selectedDisplayText ||
+    nativeFlowReplyText(m) ||
     ''
   );
 }

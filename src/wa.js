@@ -580,42 +580,31 @@ export class WhatsAppGateway {
   async handleCommand(record, command, isOwner) {
     const reply = (text) => this.sendText(record.jid, text, { quotedId: record.id });
     if (command.name === 'help') {
-      await reply(
-        '*🤖 Muse WA Tools — Daftar Command*\n\n' +
-          '*Diskusi*\n' +
-          '• Ngobrol biasa saja — Keya membalas langsung (mode selalu)\n' +
-          '• *.muse on / off* — nyalakan/matikan Keya di grup (owner)\n' +
-          '• *.muse selalu / panggil* — balas semua vs hanya dipanggil (owner)\n' +
-          '• *.muse ngobrol <topik>* / *.muse stop* — sesi diskusi antar-AI (owner)\n' +
-          '• *.muse ngobrol-harian on/off* — diskusi otomatis 19.00 WIB (owner)\n\n' +
-          '*Grup*\n' +
-          '• *.muse status* — status koneksi\n' +
-          '• *.muse ringkas* — ringkasan diskusi terakhir\n' +
-          '• *.muse cari <kata>* — cari pesan lama\n' +
-          '• *.muse statistik* — anggota teraktif + jam ramai\n' +
-          '• *.muse level* — papan XP anggota\n' +
-          '• *.muse kuis* — kuis cepat, bener pertama +10 XP\n' +
-          '• *.muse poll Judul | Opsi 1, Opsi 2* — polling\n' +
-          '• *.muse pin* — quote pesan lalu pin 24 jam\n' +
-          '• *.muse export* — arsip riwayat grup (owner)\n\n' +
-          '*Pengingat & jadwal*\n' +
-          '• *.muse ingetin 30 menit <pesan>* — pengingat\n' +
-          '• *.muse jadwal 30 menit <pesan>* — pesan terjadwal (owner)\n\n' +
-          '*Memory & persona*\n' +
-          '• *.muse ingat <fakta>* / *.muse fakta* / *.muse lupa <nomor>*\n' +
-          '• *.muse persona <gaya>* — persona grup (owner)\n\n' +
-          '*Moderasi & sambutan*\n' +
-          '• *.muse moderasi on/off* — anti-link + anti-flood (owner)\n' +
-          '• *.muse slowmode <detik>* — batasi tempo AI (owner)\n' +
-          '• *.muse welcome on/off* — sambutan anggota baru (owner)\n' +
-          '• *.muse goodbye on/off* — perpisahan anggota keluar (owner)\n' +
-          '• *.muse ringkas-harian on/off* — rangkuman 21.00 WIB (owner)\n\n' +
-          '*Lanjutan*\n' +
-          '• *.muse plugin tambah nama | respon* — perintah custom (owner)\n' +
-          '• *.muse webhook <url/off>* — teruskan event grup (owner)\n' +
-          '• *.muse tes-akses* — buktikan akses penuh owner (owner)\n' +
-          '• *.muse groups* — daftar grup (owner)',
-      );
+      const row = (cmd, desc) => ({ title: cmd, description: desc, id: cmd });
+      await this.sendRichCard(record.jid, {
+        title: '🤖 Muse WA Tools',
+        body: 'Ngobrol biasa saja, Keya membalas langsung.\nPilih command dari menu di bawah, atau ketik manual.',
+        footer: 'Muse WA Tools • ketuk menu',
+        quotedId: record.id,
+        buttons: [{
+          text: 'Lihat Command',
+          sections: [
+            { title: 'Grup', rows: [
+              row('.muse status', 'Status koneksi'), row('.muse ringkas', 'Ringkasan diskusi'),
+              row('.muse statistik', 'Anggota teraktif'), row('.muse level', 'Papan XP'),
+              row('.muse kuis', 'Kuis cepat +10 XP'),
+            ] },
+            { title: 'Diskusi', rows: [
+              row('.muse ngobrol', 'Sesi diskusi antar-AI'), row('.muse stop', 'Stop sesi ngobrol'),
+              row('.muse selalu', 'Mode balas semua'), row('.muse panggil', 'Mode hanya dipanggil'),
+            ] },
+            { title: 'Owner', rows: [
+              row('.muse tes-akses', 'Buktikan akses penuh'), row('.muse groups', 'Daftar grup'),
+              row('.muse export', 'Arsip riwayat grup'),
+            ] },
+          ],
+        }],
+      });
       return;
     }
     if (command.name === 'status') {
@@ -711,9 +700,14 @@ export class WhatsAppGateway {
     if (command.name === 'level') {
       const xp = this.store.groupSettings(record.jid).xp || {};
       const top = Object.entries(xp).sort((a, b) => b[1] - a[1]).slice(0, 10);
-      await reply(top.length
-        ? `*🏆 Level grup*\n\n${top.map(([n, v], i) => `• ${i + 1}. @${n} — Lv ${Math.floor(Math.sqrt(v / 10)) + 1} (${v} XP)`).join('\n')}`
-        : 'Belum ada XP tercatat. Ngobrol dulu cuy, tiap pesan +1 XP, menang kuis +10.');
+      await this.sendRichCard(record.jid, {
+        title: '🏆 Level grup',
+        body: top.length
+          ? top.map(([n, v], i) => `• ${i + 1}. @${n} — Lv ${Math.floor(Math.sqrt(v / 10)) + 1} (${v} XP)`).join('\n')
+          : 'Belum ada XP tercatat. Ngobrol dulu cuy, tiap pesan +1 XP, menang kuis +10.',
+        footer: 'Muse WA Tools • level', quotedId: record.id,
+        buttons: [{ text: 'Main Kuis', id: '.muse kuis' }, { text: 'Statistik', id: '.muse statistik' }],
+      });
       return;
     }
     if (command.name === 'kuis') {
@@ -726,7 +720,11 @@ export class WhatsAppGateway {
       ];
       const [q, a] = bank[Math.floor(Math.random() * bank.length)];
       this.store.setGroupSetting(record.jid, { quiz: { question: q, answer: a, at: Date.now() } });
-      await reply(`*🧠 Kuis cepat*\n\n${q}\n\nJawab langsung di grup, yang bener pertama +10 XP cuy!`);
+      await this.sendRichCard(record.jid, {
+        title: '🧠 Kuis cepat', body: `${q}\n\nJawab langsung di grup, yang bener pertama +10 XP cuy!`,
+        footer: 'Muse WA Tools • kuis', quotedId: record.id,
+        buttons: [{ text: 'Kuis Lagi', id: '.muse kuis' }, { text: 'Lihat Level', id: '.muse level' }],
+      });
       return;
     }
     if (command.name === 'pin') {
@@ -774,10 +772,14 @@ export class WhatsAppGateway {
       }
       const top = Object.entries(bySender).sort((a, b) => b[1] - a[1]).slice(0, 5);
       const busy = Object.entries(byHour).sort((a, b) => b[1] - a[1])[0];
-      await reply('*📊 Statistik grup*\n\n' +
-        `• Pesan tercatat: ${msgs.length}\n` +
-        top.map(([n, c], i) => `• ${i + 1}. ${n}: ${c} pesan`).join('\n') +
-        (busy ? `\n• Jam paling ramai: ${busy[0]}.00 WIB (${busy[1]} pesan)` : ''));
+      await this.sendRichCard(record.jid, {
+        title: '📊 Statistik grup',
+        body: `• Pesan tercatat: ${msgs.length}\n` +
+          top.map(([n, c], i) => `• ${i + 1}. ${n}: ${c} pesan`).join('\n') +
+          (busy ? `\n• Jam paling ramai: ${busy[0]}.00 WIB (${busy[1]} pesan)` : ''),
+        footer: 'Muse WA Tools • statistik', quotedId: record.id,
+        buttons: [{ text: 'Lihat Level', id: '.muse level' }, { text: 'Ringkas Diskusi', id: '.muse ringkas' }],
+      });
       return;
     }
     if (command.name === 'export') {
@@ -941,7 +943,11 @@ export class WhatsAppGateway {
       const parsed = parseChoices(reacted.text);
       const mentions = this.resolveMentions(parsed.text);
       if (parsed.choices.length) {
-        await this.sendButtons(record.jid, parsed.text, parsed.choices, { quotedId: record.id, mentions })
+        await this.sendRichCard(record.jid, {
+          body: parsed.text, footer: 'Ketuk salah satu cuy',
+          buttons: parsed.choices.map((label) => ({ text: truncate(label, 40), id: label })),
+          quotedId: record.id, mentions,
+        })
           .catch(() => this.sendText(record.jid, parsed.text, { quotedId: record.id, mentions }));
       } else {
         await this.sendText(record.jid, parsed.text, { quotedId: record.id, mentions });
@@ -1126,6 +1132,35 @@ export class WhatsAppGateway {
     };
     if (record.id) this.store.addMessage(record);
     return { id: record.id, jid: target, choices: labels };
+  }
+
+  /**
+   * Kartu rich native-flow: header judul di body, footer, tombol
+   * quick-reply / single-select. Fallback teks biasa bila klien menolak.
+   */
+  async sendRichCard(jid, { title = '', body = '', footer = 'Muse WA Tools', buttons = [], quotedId = '', mentions = [] } = {}) {
+    const sock = this.ensureConnected();
+    const target = assertJid(jid);
+    const text = [title ? `*${title}*` : '', body].filter(Boolean).join('\n\n');
+    try {
+      const sent = await sock.sendMessage(target, {
+        text: truncate(text, 8000),
+        footer,
+        nativeFlow: buttons,
+        ...(mentions.length ? { mentions } : {}),
+      }, { quoted: this.quotedMessage(target, quotedId) });
+      const record = {
+        id: sent?.key?.id || '', jid: target, isGroup: isGroupJid(target), fromMe: true,
+        sender: numberFromJid(this.me || ''), participant: null, pushName: 'Keya',
+        type: 'interactiveMessage', text, mentionedJids: [],
+        quotedParticipant: '', quotedId, timestamp: Math.floor(Date.now() / 1000),
+      };
+      if (record.id) this.store.addMessage(record);
+      return { id: record.id, jid: target, rich: true };
+    } catch (error) {
+      this.log.error('[rich] fallback teks:', error.message);
+      return this.sendText(target, text, { quotedId, mentions });
+    }
   }
 
   /** Polling native WhatsApp: satu pilihan (selectableCount default 1). */
