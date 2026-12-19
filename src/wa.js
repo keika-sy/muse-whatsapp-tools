@@ -635,10 +635,15 @@ export class WhatsAppGateway {
   }
 
   resolveMentions(text) {
-    return parseMentionTokens(text).map((token) => {
+    // Hanya mention yang dikenal: LID peserta yang pernah terlihat, atau
+    // nomor telepon wajar (<=13 digit). Token asing (mis. ID Meta AI yang
+    // bukan peserta grup) dibiarkan teks biasa — mention-nya tampil
+    // "@Unknown user" di klien.
+    return parseMentionTokens(text).flatMap((token) => {
       const lid = `${token}@lid`;
-      if (this.store.numberForLid(lid)) return lid;
-      return token.length <= 15 ? `${token}@s.whatsapp.net` : lid;
+      if (this.store.numberForLid(lid)) return [lid];
+      if (token.length <= 13) return [`${token}@s.whatsapp.net`];
+      return [];
     });
   }
 
