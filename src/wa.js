@@ -567,7 +567,7 @@ export class WhatsAppGateway {
     if (!mentions.length) return;
     const names = mentions.map((jid) => `@${jid.split('@')[0]}`).join(' ');
     await this.sock.sendMessage(id, {
-      text: `*👋 Selamat datang* ${names}\n\n• Kenalkan, aku Keya, ikut diskusi di grup ini\n• Ngobrol biasa saja, atau sapa namaku kalau mau bertanya`,
+      text: `*👋 Selamat datang* ${names}\n\n• Kenalkan, aku ${this.config.botName}, ikut diskusi di grup ini\n• Ngobrol biasa saja, atau sapa namaku kalau mau bertanya`,
       mentions,
     });
   }
@@ -618,7 +618,7 @@ export class WhatsAppGateway {
       const row = (cmd, desc) => ({ title: cmd, description: desc, id: cmd });
       await this.sendRichCard(record.jid, {
         title: '🤖 Muse WA Tools',
-        body: 'Ngobrol biasa saja, Keya membalas langsung.\nPilih command dari menu di bawah, atau ketik manual.',
+        body: `Ngobrol biasa saja, ${this.config.botName} membalas langsung.\nPilih command dari menu di bawah, atau ketik manual.`,
         footer: 'Muse WA Tools • ketuk menu',
         quotedId: record.id,
         buttons: [{
@@ -649,7 +649,7 @@ export class WhatsAppGateway {
           `• Koneksi: ${status.state}\n` +
           `• Akun: ${status.me || '-'}\n` +
           `• AI diskusi: ${status.aiConfigured ? `siap (${status.aiModel})` : 'belum dikonfigurasi'}\n` +
-          (record.isGroup ? `• Keya di grup ini: ${this.store.groupSettings(record.jid).aiEnabled ? `ON (mode ${this.store.groupSettings(record.jid).mode})` : 'OFF'}` : ''),
+          (record.isGroup ? `• ${this.config.botName} di grup ini: ${this.store.groupSettings(record.jid).aiEnabled ? `ON (mode ${this.store.groupSettings(record.jid).mode})` : 'OFF'}` : ''),
       );
       return;
     }
@@ -903,15 +903,15 @@ export class WhatsAppGateway {
       }
       if (command.name === 'off') {
         this.store.setGroupAi(record.jid, false);
-        await reply('*⏸️ Keya dimatikan di grup ini*');
+        await reply(`*⏸️ ${this.config.botName} dimatikan di grup ini*`);
         return;
       }
       const mode = ['panggil', 'trigger'].includes(command.name) ? 'trigger' : 'always';
       this.store.setGroupAi(record.jid, true, mode);
       await reply(
         mode === 'always'
-          ? '*✅ Keya hadir di grup ini*\n\n• Ngobrol biasa saja, aku membalas langsung tanpa command'
-          : '*✅ Keya hadir di grup ini (mode panggil)*\n\n• Mention aku, balas pesanku, atau ketik *.muse <pertanyaan>*',
+          ? `*✅ ${this.config.botName} hadir di grup ini*\n\n• Ngobrol biasa saja, aku membalas langsung tanpa command`
+          : `*✅ ${this.config.botName} hadir di grup ini (mode panggil)*\n\n• Mention aku, balas pesanku, atau ketik *.muse <pertanyaan>*`,
       );
       return;
     }
@@ -1126,7 +1126,7 @@ export class WhatsAppGateway {
       fromMe: true,
       sender: numberFromJid(this.me || ''),
       participant: null,
-      pushName: 'Keya',
+      pushName: this.config.botName,
       type: 'conversation',
       text: String(text),
       mentionedJids: mentionJids,
@@ -1161,7 +1161,7 @@ export class WhatsAppGateway {
     );
     const record = {
       id: sent?.key?.id || '', jid: target, isGroup: isGroupJid(target), fromMe: true,
-      sender: numberFromJid(this.me || ''), participant: null, pushName: 'Keya',
+      sender: numberFromJid(this.me || ''), participant: null, pushName: this.config.botName,
       type: 'buttonsMessage', text: String(text || ''), mentionedJids: [],
       quotedParticipant: '', quotedId, timestamp: Math.floor(Date.now() / 1000),
     };
@@ -1189,7 +1189,7 @@ export class WhatsAppGateway {
       }, { quoted: this.quotedMessage(target, quotedId) });
       const record = {
         id: sent?.key?.id || '', jid: target, isGroup: isGroupJid(target), fromMe: true,
-        sender: numberFromJid(this.me || ''), participant: null, pushName: 'Keya',
+        sender: numberFromJid(this.me || ''), participant: null, pushName: this.config.botName,
         type: 'interactiveMessage', text, mentionedJids: [],
         quotedParticipant: '', quotedId, timestamp: Math.floor(Date.now() / 1000),
       };
@@ -1216,7 +1216,7 @@ export class WhatsAppGateway {
     );
     const record = {
       id: sent?.key?.id || '', jid: target, isGroup: isGroupJid(target), fromMe: true,
-      sender: numberFromJid(this.me || ''), participant: null, pushName: 'Keya',
+      sender: numberFromJid(this.me || ''), participant: null, pushName: this.config.botName,
       type: 'pollCreationMessage', text: question, mentionedJids: [],
       quotedParticipant: '', quotedId, timestamp: Math.floor(Date.now() / 1000),
     };
@@ -1290,7 +1290,7 @@ export class WhatsAppGateway {
     if (!id) return;
     this.store.addMessage({
       id, jid: target, isGroup: isGroupJid(target), fromMe: true,
-      sender: numberFromJid(this.me || ''), participant: null, pushName: 'Keya',
+      sender: numberFromJid(this.me || ''), participant: null, pushName: this.config.botName,
       type: `${type}Message`, text: caption || '', mentionedJids: [],
       quotedParticipant: '', quotedId: '', timestamp: Math.floor(Date.now() / 1000),
     });

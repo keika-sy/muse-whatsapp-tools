@@ -68,7 +68,9 @@ export function loadConfig() {
       .split(',')
       .map(normalizeNumber)
       .filter(Boolean),
-    ownNames: String(process.env.OWN_NAMES || 'Keya,Muse')
+    botName: process.env.BOT_NAME || 'Muse',
+    ownerName: process.env.OWNER_NAME || 'owner',
+    ownNames: String(process.env.OWN_NAMES || process.env.BOT_NAME || 'Muse')
       .split(',').map((n) => n.trim()).filter(Boolean),
     otherAiNames: String(process.env.OTHER_AI_NAMES || '')
       .split(',').map((n) => n.trim()).filter(Boolean),
@@ -81,6 +83,9 @@ export function loadConfig() {
       apiKey: process.env.AI_API_KEY || '',
       model: process.env.AI_MODEL || '',
       systemPrompt: process.env.AI_SYSTEM_PROMPT || '',
+      botName: process.env.BOT_NAME || 'Muse',
+      ownerName: process.env.OWNER_NAME || 'owner',
+      partnerNames: String(process.env.OTHER_AI_NAMES || '').split(',').map((n) => n.trim()).filter(Boolean),
       cooldownMs: Number(process.env.AI_COOLDOWN_MS || 4000),
       rateLimit: Number(process.env.AI_RATE_LIMIT || 5), // pemicu per pengirim non-owner
       rateWindowMs: Number(process.env.AI_RATE_WINDOW_MS || 300_000),
