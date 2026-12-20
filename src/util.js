@@ -150,3 +150,11 @@ export function isSafeWebhookUrl(raw) {
   }
   return true;
 }
+
+/** Penanda kartu rich di awal jawaban AI: [KARTU: Judul] -> kartu native-flow. */
+export function parseCard(text) {
+  const raw = String(text || '');
+  const match = raw.match(/^\s*\[KARTU:\s*([^\]]{1,60})\]\s*/i);
+  if (!match) return { text: raw, title: '' };
+  return { text: raw.slice(match[0].length), title: match[1].trim() };
+}

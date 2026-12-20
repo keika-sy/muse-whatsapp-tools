@@ -21,6 +21,7 @@ import {
   truncate,
   parseChoices,
   isSafeWebhookUrl,
+  parseCard,
   parseMentionTokens,
   parseReact,
 } from './util.js';
@@ -975,13 +976,21 @@ export class WhatsAppGateway {
       });
       const reacted = parseReact(truncate(answer, this.config.ai.maxAnswerChars));
       if (reacted.emoji) await this.react(record.jid, record.id, reacted.emoji).catch(() => {});
-      const parsed = parseChoices(reacted.text);
+      const card = parseCard(reacted.text);
+      const parsed = parseChoices(card.text);
       const mentions = this.resolveMentions(parsed.text);
-      if (parsed.choices.length) {
+      const structured = /^\*.+\*/m.test(parsed.text) || (parsed.text.match(/^•/gm) || []).length >= 3;
+      if (parsed.choices.length || card.title || parsed.text.length > 450 || structured) {
+        const buttons = parsed.choices.length
+          ? parsed.choices.map((label) => ({ text: truncate(label, 40), id: label }))
+          : [
+              { text: 'Jelasin Lebih Detail', id: 'Jelasin lebih detail dong' },
+              { text: 'Ringkasin Aja', id: 'Ringkasin jawaban barusan dong' },
+            ];
         await this.sendRichCard(record.jid, {
-          body: parsed.text, footer: 'Ketuk salah satu cuy',
-          buttons: parsed.choices.map((label) => ({ text: truncate(label, 40), id: label })),
-          quotedId: record.id, mentions,
+          title: card.title, body: parsed.text,
+          footer: parsed.choices.length ? 'Ketuk salah satu cuy' : `${this.config.botName} • Muse WA Tools`,
+          buttons, quotedId: record.id, mentions,
         })
           .catch(() => this.sendText(record.jid, parsed.text, { quotedId: record.id, mentions }));
       } else {

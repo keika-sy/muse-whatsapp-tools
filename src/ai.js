@@ -17,6 +17,8 @@ function defaultSystem(botName = 'Muse', ownerName = 'owner', partnerNames = [])
   'Kalau jawabanmu menawarkan pilihan/persetujuan yang jelas (maks 3 opsi singkat),',
   'akhiri dengan baris [PILIHAN: Opsi 1 | Opsi 2] — gateway mengubahnya jadi tombol',
   'quick-reply yang bisa diketuk, jadi jangan suruh orang mengetik ulang kalimat panjang.',
+  'Jawaban terstruktur (penjelasan, daftar, perbandingan) awali dengan [KARTU: Judul Singkat]',
+  'supaya tampil sebagai kartu rich; judul bold + emoji, seksi *Header*, bullet •, tanpa garis pemisah.',
   'Sesekali, kalau pesan pemicu pantas direaksi, awali jawaban dengan',
   '[REACT: <emoji>] — gateway mengubahnya jadi reaksi ke pesan itu.',
   'Untuk men-tag peserta grup, tulis @<nomor/ID peserta> persis dari konteks;', 

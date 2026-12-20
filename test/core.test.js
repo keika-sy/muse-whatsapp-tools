@@ -262,3 +262,9 @@ test('isSafeWebhookUrl menolak localhost dan IP privat', () => {
   assert.equal(isSafeWebhookUrl('http://192.168.1.1/x'), false);
   assert.equal(isSafeWebhookUrl('ftp://example.com'), false);
 });
+
+import { parseCard } from '../src/util.js';
+test('parseCard memotong penanda kartu', () => {
+  assert.deepEqual(parseCard('[KARTU: Hasil Tes] isi'), { text: 'isi', title: 'Hasil Tes' });
+  assert.deepEqual(parseCard('biasa'), { text: 'biasa', title: '' });
+});
