@@ -114,7 +114,7 @@ debounce 5 detik). Selesai hanya sesudah pengguna mengonfirmasi dari HP-nya.
 
 Pakai `./update.sh`, lalu bandingkan versi `bridge/hook-prompt.md` dengan
 prompt hook yang terdaftar dan perbarui hook-nya bila beda. Verifikasi
-akses penuh owner dari grup dengan `.muse tes-akses`.
+akses penuh owner dari grup dengan `.muse akses`.
 
 ## Aturan keamanan (wajib)
 

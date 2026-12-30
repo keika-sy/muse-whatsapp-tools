@@ -243,7 +243,7 @@ test('MCP: initialize, tools/list, tools/call', async () => {
   assert.equal(unknown.result.isError, true);
 });
 
-import { nativeFlowReplyText, isSafeWebhookUrl } from '../src/util.js';
+import { nativeFlowReplyText } from '../src/util.js';
 
 test('parseReact memotong penanda dan menyisakan teks bersih', () => {
   assert.deepEqual(parseReact('[REACT: 🔥] halo cuy'), { text: 'halo cuy', emoji: '🔥' });
@@ -251,16 +251,8 @@ test('parseReact memotong penanda dan menyisakan teks bersih', () => {
 });
 
 test('nativeFlowReplyText membaca ketukan tombol', () => {
-  const m = { interactiveResponseMessage: { nativeFlowResponseMessage: { paramsJson: '{"id":".muse kuis"}' } } };
-  assert.equal(nativeFlowReplyText(m), '.muse kuis');
-});
-
-test('isSafeWebhookUrl menolak localhost dan IP privat', () => {
-  assert.equal(isSafeWebhookUrl('https://example.com/hook'), true);
-  assert.equal(isSafeWebhookUrl('http://localhost:8791/status'), false);
-  assert.equal(isSafeWebhookUrl('http://169.254.169.254/latest'), false);
-  assert.equal(isSafeWebhookUrl('http://192.168.1.1/x'), false);
-  assert.equal(isSafeWebhookUrl('ftp://example.com'), false);
+  const m = { interactiveResponseMessage: { nativeFlowResponseMessage: { paramsJson: '{"id":".muse status"}' } } };
+  assert.equal(nativeFlowReplyText(m), '.muse status');
 });
 
 import { parseCard } from '../src/util.js';

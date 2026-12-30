@@ -20,7 +20,6 @@ import {
   toUserJid,
   truncate,
   parseChoices,
-  isSafeWebhookUrl,
   parseCard, buildNativeFlowButtons,
   parseMentionTokens,
   parseReact,
@@ -109,19 +108,6 @@ export class WhatsAppGateway {
           this.store.setGroupSetting(jid, { lastNgobrolDaily: today });
           await this.startNgobrol(jid, '').catch(() => {});
         }
-      }
-    }
-    // Ringkas harian jam 21.00 WIB (UTC+7) sekali sehari per grup.
-    const wib = new Date(Date.now() + 7 * 3600_000);
-    if (wib.getUTCHours() === 21 && wib.getUTCMinutes() < 2) {
-      const today = wib.toISOString().slice(0, 10);
-      for (const [jid, cfg] of Object.entries(this.store.data.groups)) {
-        if (!cfg.dailySummary || cfg.lastDailySummary === today) continue;
-        this.store.setGroupSetting(jid, { lastDailySummary: today });
-        const record = { id: '', jid, isGroup: true, sender: this.config.ownerNumbers[0] || '', pushName: 'owner', text: '' };
-        await this.answerWithAi(record,
-          'Ringkas harian: rangkum diskusi grup hari ini dari konteks di atas — poin penting, keputusan, pertanyaan belum terjawab. Awali dengan judul *🌙 Ringkasan hari ini*.',
-          { force: true }).catch(() => {});
       }
     }
   }
@@ -336,19 +322,6 @@ export class WhatsAppGateway {
    * dua gateway tidak menjawab dobel dan tidak sama-sama diam.
    * Mengembalikan true kalau kita yang lanjut.
    */
-  flushXp() {
-    if (!this.xpPending?.size) return;
-    const byGroup = new Map();
-    for (const [key, add] of this.xpPending) {
-      const [jid, sender] = key.split(/:(?=[^:]*$)/);
-      if (!byGroup.has(jid)) byGroup.set(jid, { ...(this.store.groupSettings(jid).xp || {}) });
-      const xp = byGroup.get(jid);
-      xp[sender] = (xp[sender] || 0) + add;
-    }
-    this.xpPending.clear();
-    for (const [jid, xp] of byGroup) this.store.setGroupSetting(jid, { xp });
-  }
-
   async claimTurn(record) {
     if (!this.config.ignoreNumbers.length || !record.id) return true;
     const own = String(this.sock?.user?.id || '').split(/[:@]/)[0];
@@ -399,12 +372,6 @@ export class WhatsAppGateway {
     const isOwner = this.config.ownerNumbers.includes(record.sender);
     if (record.isGroup && !isOwner) {
       const cfgXp = this.store.groupSettings(record.jid);
-      this.xpPending = this.xpPending || new Map();
-      const xpKey = `${record.jid}:${record.sender}`;
-      this.xpPending.set(xpKey, (this.xpPending.get(xpKey) || 0) + 1);
-      if (!this.xpTimer) {
-        this.xpTimer = setTimeout(() => { this.xpTimer = null; this.flushXp(); }, 30_000);
-      }
       if (cfgXp.moderation) {
         this.flood = this.flood || new Map();
         const key = `${record.jid}:${record.sender}`;
@@ -422,29 +389,6 @@ export class WhatsAppGateway {
           return;
         }
       }
-      const quiz = this.store.groupSettings(record.jid).quiz;
-      if (quiz && Date.now() - quiz.at < 600_000 && !this.config.ignoreNumbers.includes(record.sender)
-          && record.text && record.text.trim().toLowerCase() === quiz.answer.toLowerCase()) {
-        const xp2 = { ...(this.store.groupSettings(record.jid).xp || {}) };
-        xp2[record.sender] = (xp2[record.sender] || 0) + 10;
-        this.store.setGroupSetting(record.jid, { quiz: null, xp: xp2 });
-        await this.sendText(record.jid,
-          `🎉 *Bener cuy!* @${record.sender} jawab "${quiz.answer}" paling cepat. +10 XP, total ${xp2[record.sender]} XP.`,
-          { mentions: [record.sender], quotedId: record.id });
-        return;
-      }
-    }
-    const pluginMatch = String(record.text || '').trim().match(/^[.!]([a-z0-9_-]+)\b/i);
-    if (pluginMatch && record.isGroup) {
-      const plugins = this.store.groupSettings(record.jid).plugins || {};
-      const template = plugins[pluginMatch[1].toLowerCase()];
-      if (template) {
-        await this.sendText(record.jid,
-          template.replaceAll('{nama}', record.pushName || record.sender)
-            .replaceAll('{grup}', this.groupNames.get(record.jid) || 'grup ini'),
-          { quotedId: record.id });
-        return;
-      }
     }
     const command = parseCommand(record.text);
     if (command && command.name !== 'ask') {
@@ -455,14 +399,6 @@ export class WhatsAppGateway {
 
     if (!record.isGroup) return;
     const settings = this.store.groupSettings(record.jid);
-    if (settings.webhookUrl) {
-      fetch(settings.webhookUrl, {
-        method: 'POST',
-        headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ event: 'message', jid: record.jid, sender: record.sender, pushName: record.pushName, type: record.type, text: record.text, timestamp: record.timestamp }),
-        signal: AbortSignal.timeout(5000),
-      }).catch(() => {});
-    }
     const session = this.ngobrolSession(record.jid);
     const detected = detectAiTrigger({
       text: record.text,
@@ -628,15 +564,14 @@ export class WhatsAppGateway {
           sections: [
             { title: 'Grup', rows: [
               row('.muse status', 'Status koneksi'), row('.muse ringkas', 'Ringkasan diskusi'),
-              row('.muse statistik', 'Anggota teraktif'), row('.muse level', 'Papan XP'),
-              row('.muse kuis', 'Kuis cepat +10 XP'),
+              row('.muse statistik', 'Anggota teraktif'),
             ] },
             { title: 'Diskusi', rows: [
               row('.muse ngobrol', 'Sesi diskusi antar-AI'), row('.muse stop', 'Stop sesi ngobrol'),
               row('.muse selalu', 'Mode balas semua'), row('.muse panggil', 'Mode hanya dipanggil'),
             ] },
             { title: 'Owner', rows: [
-              row('.muse tes-akses', 'Buktikan akses penuh'), row('.muse groups', 'Daftar grup'),
+              row('.muse akses', 'Buktikan akses penuh'), row('.muse groups', 'Daftar grup'),
               row('.muse react on', 'Auto-react nyala'), row('.muse react off', 'Auto-react mati'),
               row('.muse persona', 'Atur persona grup'),
               row('.muse export', 'Arsip riwayat grup'),
@@ -671,7 +606,7 @@ export class WhatsAppGateway {
       await this.startNgobrol(record.jid, arg, record);
       return;
     }
-    if (command.name === 'tes-akses') {
+    if (command.name === 'akses') {
       if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
       await this.answerWithAi(record, '[TES-AKSES]', { force: true });
       return;
@@ -706,70 +641,11 @@ export class WhatsAppGateway {
       await reply(arg === 'on' ? '*✨ Auto-react dinyalakan*\n\n• Jawaban AI sesekali bereaksi ke pesan pemicu' : '*🔕 Auto-react dimatikan*\n\n• Jawaban AI tanpa reaksi otomatis di grup ini');
       return;
     }
-    if (command.name === 'ingat' || command.name === 'fakta' || command.name === 'lupa') {
-      const facts = this.store.groupSettings(record.jid).facts || [];
-      if (command.name === 'ingat') {
-        if (!command.arg) { await reply('Pakainya: *.muse ingat <fakta>*'); return; }
-        facts.push(command.arg);
-        this.store.setGroupSetting(record.jid, { facts: facts.slice(-50) });
-        await reply(`*🧠 Diingat*\n\n${command.arg}`);
-        return;
-      }
-      if (command.name === 'lupa') {
-        const index = Number(command.arg) - 1;
-        if (!facts[index]) { await reply('Nomor fakta tidak ketemu. Lihat *.muse fakta*'); return; }
-        const [removed] = facts.splice(index, 1);
-        this.store.setGroupSetting(record.jid, { facts });
-        await reply(`*🧠 Dilupakan*\n\n${removed}`);
-        return;
-      }
-      await reply(facts.length
-        ? `*🧠 Fakta grup ini*\n\n${facts.map((f, i) => `${i + 1}. ${f}`).join('\n')}`
-        : 'Belum ada fakta tersimpan. Pakai *.muse ingat <fakta>*');
-      return;
-    }
-    if (command.name === 'ringkas-harian') {
-      if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
-      const on = command.arg.toLowerCase() !== 'off';
-      this.store.setGroupSetting(record.jid, { dailySummary: on });
-      await reply(on ? '*🌙 Ringkas harian ON*\n\nTiap jam 21.00 WIB gw kirim rangkuman diskusi hari itu.' : '*🌙 Ringkas harian OFF*');
-      return;
-    }
     if (command.name === 'moderasi') {
       if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
       const on = command.arg.toLowerCase() !== 'off';
       this.store.setGroupSetting(record.jid, { moderation: on });
       await reply(on ? '*🛡️ Moderasi ON*\n\nLink dari non-admin gw hapus + tegur.' : '*🛡️ Moderasi OFF*');
-      return;
-    }
-    if (command.name === 'level') {
-      const xp = this.store.groupSettings(record.jid).xp || {};
-      const top = Object.entries(xp).sort((a, b) => b[1] - a[1]).slice(0, 10);
-      await this.sendRichCard(record.jid, {
-        title: '🏆 Level grup',
-        body: top.length
-          ? top.map(([n, v], i) => `• ${i + 1}. @${n} — Lv ${Math.floor(Math.sqrt(v / 10)) + 1} (${v} XP)`).join('\n')
-          : 'Belum ada XP tercatat. Ngobrol dulu cuy, tiap pesan +1 XP, menang kuis +10.',
-        footer: 'Muse WA Tools • level', quotedId: record.id,
-        buttons: [{ text: 'Main Kuis', id: '.muse kuis' }, { text: 'Statistik', id: '.muse statistik' }],
-      });
-      return;
-    }
-    if (command.name === 'kuis') {
-      const bank = [
-        ['Ibu kota Australia apa?', 'Canberra'], ['Planet terdekat dari Matahari?', 'Merkurius'],
-        ['Hewan mamalia terbesar di dunia?', 'Paus biru'], ['Simbol kimia emas apa?', 'Au'],
-        ['Berapa sisi segitiga?', '3'], ['Bahasa resmi Brasil apa?', 'Portugis'],
-        ['Gunung tertinggi di dunia?', 'Everest'], ['Organ pemompa darah manusia?', 'Jantung'],
-        ['Mata uang Jepang apa?', 'Yen'], ['Berapa menit dalam 2 jam?', '120'],
-      ];
-      const [q, a] = bank[Math.floor(Math.random() * bank.length)];
-      this.store.setGroupSetting(record.jid, { quiz: { question: q, answer: a, at: Date.now() } });
-      await this.sendRichCard(record.jid, {
-        title: '🧠 Kuis cepat', body: `${q}\n\nJawab langsung di grup, yang bener pertama +10 XP cuy!`,
-        footer: 'Muse WA Tools • kuis', quotedId: record.id,
-        buttons: [{ text: 'Kuis Lagi', id: '.muse kuis' }, { text: 'Lihat Level', id: '.muse level' }],
-      });
       return;
     }
     if (command.name === 'pin') {
@@ -823,7 +699,7 @@ export class WhatsAppGateway {
           top.map(([n, c], i) => `• ${i + 1}. ${n}: ${c} pesan`).join('\n') +
           (busy ? `\n• Jam paling ramai: ${busy[0]}.00 WIB (${busy[1]} pesan)` : ''),
         footer: 'Muse WA Tools • statistik', quotedId: record.id,
-        buttons: [{ text: 'Lihat Level', id: '.muse level' }, { text: 'Ringkas Diskusi', id: '.muse ringkas' }],
+        buttons: [{ text: 'Ringkas Diskusi', id: '.muse ringkas' }],
       });
       return;
     }
@@ -837,41 +713,6 @@ export class WhatsAppGateway {
         fileName: 'riwayat-grup.txt', mimetype: 'text/plain',
         caption: `Arsip ${msgs.length} pesan terakhir grup ini`,
       });
-      return;
-    }
-    if (command.name === 'plugin') {
-      if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
-      const plugins = { ...(this.store.groupSettings(record.jid).plugins || {}) };
-      const [action, ...rest] = command.arg.split(/\s+/);
-      if (action === 'tambah') {
-        const [name, template] = rest.join(' ').split('|').map((x) => x.trim());
-        if (!name || !template) { await reply('Pakainya: *.muse plugin tambah halo | Halo {nama}!*'); return; }
-        plugins[name.toLowerCase()] = template;
-        this.store.setGroupSetting(record.jid, { plugins });
-        await reply(`*🧩 Plugin .${name.toLowerCase()} dipasang*\n\n${template}`);
-        return;
-      }
-      if (action === 'hapus') {
-        delete plugins[(rest[0] || '').toLowerCase()];
-        this.store.setGroupSetting(record.jid, { plugins });
-        await reply('*🧩 Plugin dihapus*');
-        return;
-      }
-      const names = Object.keys(plugins);
-      await reply(names.length
-        ? `*🧩 Plugin grup ini*\n\n${names.map((n) => `• .${n}`).join('\n')}`
-        : 'Belum ada plugin. Pakai *.muse plugin tambah nama | respon*');
-      return;
-    }
-    if (command.name === 'webhook') {
-      if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
-      const url = command.arg.trim();
-      if (url !== 'off' && !isSafeWebhookUrl(url)) {
-        await reply('URL webhook tidak valid / tidak boleh localhost atau IP privat cuy.');
-        return;
-      }
-      this.store.setGroupSetting(record.jid, { webhookUrl: url === 'off' ? '' : url });
-      await reply(url === 'off' ? '*🔗 Webhook OFF*' : `*🔗 Webhook dipasang*\n\nEvent pesan grup diteruskan ke ${url}`);
       return;
     }
     if (command.name === 'ngobrol-harian') {
@@ -967,7 +808,6 @@ export class WhatsAppGateway {
       const groupCfg = this.store.groupSettings(record.jid);
       const extraContext = [
         groupCfg.persona ? `[PERSONA GRUP: ${groupCfg.persona}]` : '',
-        groupCfg.facts?.length ? `[FAKTA GRUP: ${groupCfg.facts.join(' | ')}]` : '',
       ].filter(Boolean).join('\n');
       if (extraContext) prompt = `${extraContext}\n${prompt}`;
       const ownerAsking = this.config.ownerNumbers.includes(record.sender);

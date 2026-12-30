@@ -90,7 +90,7 @@ Jalankan `./update.sh` di mesin gateway (pull, tes, restart; `.env` dan
 Muse dengan `bridge/hook-prompt.md` — versi prompt tertulis di baris
 pertamanya; mengubah berkas saja tidak mengubah perilaku worker (pelajaran dari insiden
 19 Des 2026: gateway sudah baru, hook terdaftar masih lama, akses penuh
-owner tidak jalan). Verifikasi dari grup: `.muse tes-akses`.
+owner tidak jalan). Verifikasi dari grup: `.muse akses`.
 
 ## Pasang di Muse lain
 
@@ -148,8 +148,8 @@ padahal gateway melaporkan terkirim (terbukti 19 Des 2026).
 **Fitur grup v0.6.0:** voice note (CLI `media-file --ptt`), stiker
 (`--stiker`, webp), polling (`.muse poll Judul | Opsi 1, Opsi 2` /
 `wa_send_poll`), pengingat terjadwal (`.muse ingetin 30 menit <pesan>`),
-ringkas harian 21.00 WIB (`.muse ringkas-harian on`), persona per grup
-(`.muse persona <gaya>`), memory grup (`.muse ingat/fakta/lupa`),
+persona per grup (`.muse persona <gaya>`), auto-react on/off
+(`.muse react on/off`),
 moderasi anti-link (`.muse moderasi on`), reaksi otomatis AI
 (`[REACT: emoji]`), klaim giliran antar-AI (react 🤖 sebelum menjawab,
 AI lain yang mengklaim duluan menang), dashboard web di `/ui`, dan
@@ -298,10 +298,10 @@ Mode tes tanpa WhatsApp (API + MCP saja): `WA_DISABLED=1 npm start`.
 
 - Media masuk (gambar/VN/video/stiker/dokumen) diunduh gateway; worker
   melihat gambar dan mentranskrip VN sebelum menjawab.
-- Kartu rich native-flow untuk help (menu single-select), kuis, statistik,
-  level, dan pilihan jawaban AI. `RICH_MODE=off` memaksa teks biasa.
-- Statistik grup, export riwayat, plugin perintah custom, webhook keluar
-  (URL publik saja), ngobrol harian terjadwal.
-- XP/level anggota, kuis cepat, pin pesan, pesan terjadwal, anti-flood,
+- Kartu rich native-flow untuk help (menu single-select + header location
+  berthumbnail Muse), statistik, dan pilihan jawaban AI. `RICH_MODE=off`
+  memaksa teks biasa.
+- Statistik grup, export riwayat, ngobrol harian terjadwal.
+- Pin pesan, pesan terjadwal, anti-flood,
   slowmode, goodbye.
 - Klaim giliran antar-AI deterministik untuk jawaban dan perintah.
