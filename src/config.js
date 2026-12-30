@@ -84,8 +84,8 @@ export function loadConfig() {
     menuThumbnail: process.env.MENU_THUMBNAIL || '',
     menuLocationName: process.env.MENU_LOCATION_NAME || '',
     menuLocationAddress: process.env.MENU_LOCATION_ADDRESS || 'Muse WA Tools',
-    menuLat: Number(process.env.MENU_LAT || -6.2),
-    menuLng: Number(process.env.MENU_LNG || 106.816666),
+    menuLat: Number(process.env.MENU_LAT || 0),
+    menuLng: Number(process.env.MENU_LNG || 0),
     ownerName: process.env.OWNER_NAME || 'owner',
     ownNames: String(process.env.OWN_NAMES || process.env.BOT_NAME || 'Muse')
       .split(',').map((n) => n.trim()).filter(Boolean),
