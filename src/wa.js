@@ -645,7 +645,7 @@ export class WhatsAppGateway {
       if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
       const on = command.arg.toLowerCase() !== 'off';
       this.store.setGroupSetting(record.jid, { moderation: on });
-      await reply(on ? '*🛡️ Moderasi ON*\n\nLink dari non-admin gw hapus + tegur.' : '*🛡️ Moderasi OFF*');
+      await reply(on ? '*🛡️ Moderasi ON*\n\n• Link dari non-admin gw hapus + tegur' : '*🛡️ Moderasi OFF*');
       return;
     }
     if (command.name === 'pin') {
@@ -719,7 +719,7 @@ export class WhatsAppGateway {
       if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
       const on = command.arg.toLowerCase() !== 'off';
       this.store.setGroupSetting(record.jid, { ngobrolDaily: on });
-      await reply(on ? '*☕ Ngobrol harian ON*\n\nTiap jam 19.00 WIB gw mulai sesi diskusi antar-AI sendiri.' : '*☕ Ngobrol harian OFF*');
+      await reply(on ? '*☕ Ngobrol harian ON*\n\nTiap jam 19:00 WIB gw mulai sesi diskusi antar-AI sendiri.' : '*☕ Ngobrol harian OFF*');
       return;
     }
     if (command.name === 'ringkas') {
