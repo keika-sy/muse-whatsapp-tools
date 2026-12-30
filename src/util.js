@@ -78,8 +78,13 @@ export function extractText(message) {
     m.imageMessage?.caption ||
     m.videoMessage?.caption ||
     m.documentMessage?.caption ||
+    // ID tombol didahulukan: label tampil bisa beda dari perintahnya
+    // (mis. tombol "Matikan Auto-react" ber-ID ".muse react off").
+    m.buttonsResponseMessage?.selectedButtonId ||
     m.buttonsResponseMessage?.selectedDisplayText ||
+    m.listResponseMessage?.singleSelectReply?.selectedRowId ||
     m.listResponseMessage?.title ||
+    m.templateButtonReplyMessage?.selectedId ||
     m.templateButtonReplyMessage?.selectedDisplayText ||
     nativeFlowReplyText(m) ||
     ''

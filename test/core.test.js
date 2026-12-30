@@ -291,3 +291,8 @@ test('parseQuickReplyButtons custom dan off', async () => {
     { text: 'Detail', id: 'Jelasin dong' }, { text: 'Ringkas', id: 'Ringkas' },
   ]);
 });
+
+test('ketukan tombol memakai ID, bukan label tampil', () => {
+  assert.equal(extractText({ templateButtonReplyMessage: { selectedId: '.muse react off', selectedDisplayText: 'Matikan Auto-react' } }), '.muse react off');
+  assert.equal(extractText({ buttonsResponseMessage: { selectedButtonId: '.muse help', selectedDisplayText: 'Lihat Command' } }), '.muse help');
+});
