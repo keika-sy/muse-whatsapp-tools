@@ -618,6 +618,7 @@ export class WhatsAppGateway {
     if (command.name === 'help') {
       const row = (cmd, desc) => ({ title: cmd, description: desc, id: cmd });
       await this.sendRichCard(record.jid, {
+        locationHeader: this.menuLocationHeader(),
         title: '🤖 Muse WA Tools',
         body: `Halo! ${this.config.botName} di sini 👋\nNgobrol biasa saja, kubalas langsung tanpa command.\n\n*Menu cepat*\n• Ketuk tombol di bawah buat lihat semua command\n• Atau ketik manual, contoh *.muse status*`,
         footer: 'Muse WA Tools • ketuk menu',
@@ -1172,7 +1173,20 @@ export class WhatsAppGateway {
    * Kartu rich native-flow: header judul di body, footer, tombol
    * quick-reply / single-select. Fallback teks biasa bila klien menolak.
    */
-  async sendRichCard(jid, { title = '', body = '', footer = 'Muse WA Tools', buttons = [], quotedId = '', mentions = [] } = {}) {
+  menuLocationHeader() {
+    const cfg = this.config;
+    if (!cfg.menuThumbnail) return null;
+    try {
+      const jpegThumbnail = fs.readFileSync(cfg.menuThumbnail);
+      return {
+        degreesLatitude: cfg.menuLat, degreesLongitude: cfg.menuLng,
+        name: cfg.menuLocationName || cfg.botName, address: cfg.menuLocationAddress,
+        jpegThumbnail,
+      };
+    } catch { return null; }
+  }
+
+  async sendRichCard(jid, { title = '', body = '', footer = 'Muse WA Tools', buttons = [], quotedId = '', mentions = [], locationHeader = null } = {}) {
     const sock = this.ensureConnected();
     const target = assertJid(jid);
     const text = [title ? `*${title}*` : '', body].filter(Boolean).join('\n\n');
@@ -1189,7 +1203,9 @@ export class WhatsAppGateway {
       await sock.relayMessage(target, {
         viewOnceMessage: { message: {
           interactiveMessage: {
-            header: { title: truncate(title || '', 60), hasMediaAttachment: false },
+            header: locationHeader
+              ? { title: truncate(title || '', 60), hasMediaAttachment: true, locationMessage: locationHeader }
+              : { title: truncate(title || '', 60), hasMediaAttachment: false },
             body: { text: truncate(body || text, 8000) },
             footer: { text: footer },
             nativeFlowMessage: { buttons: buildNativeFlowButtons(buttons) },

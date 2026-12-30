@@ -79,6 +79,13 @@ export function loadConfig() {
       .map(normalizeNumber)
       .filter(Boolean),
     botName: process.env.BOT_NAME || 'Muse',
+    // Menu gaya location+thumbnail (seperti .menu bot WA umumnya):
+    // thumbnail JPEG 300x300 baseline dari gambar Muse pemiliknya.
+    menuThumbnail: process.env.MENU_THUMBNAIL || '',
+    menuLocationName: process.env.MENU_LOCATION_NAME || '',
+    menuLocationAddress: process.env.MENU_LOCATION_ADDRESS || 'Muse WA Tools',
+    menuLat: Number(process.env.MENU_LAT || -6.2),
+    menuLng: Number(process.env.MENU_LNG || 106.816666),
     ownerName: process.env.OWNER_NAME || 'owner',
     ownNames: String(process.env.OWN_NAMES || process.env.BOT_NAME || 'Muse')
       .split(',').map((n) => n.trim()).filter(Boolean),
