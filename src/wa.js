@@ -575,6 +575,7 @@ export class WhatsAppGateway {
               row('✨', '.muse react on', 'Auto-react nyala'), row('🔕', '.muse react off', 'Auto-react mati'),
               row('🎭', '.muse persona', 'Atur persona grup'),
               row('📦', '.muse export', 'Arsip riwayat grup'),
+              row('➕', '.muse buat-grup', 'Buat grup baru + AI nyala'),
             ] },
           ],
         }],
@@ -768,6 +769,22 @@ export class WhatsAppGateway {
           ? `*✅ ${this.config.botName} hadir di grup ini*\n\n• Ngobrol biasa saja, aku membalas langsung tanpa command`
           : `*✅ ${this.config.botName} hadir di grup ini (mode panggil)*\n\n• Mention aku, balas pesanku, atau ketik *.muse <pertanyaan>*`,
       );
+      return;
+    }
+    if (command.name === 'buat-grup') {
+      if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
+      const [subjectRaw, numbersRaw] = command.arg.split('|').map((x) => (x || '').trim());
+      if (!subjectRaw) { await reply('Pakainya: *.muse buat-grup Nama Grup | 62812..., 62813...*\n• Nomor peserta boleh kosong, nanti undang pakai link'); return; }
+      const numbers = (numbersRaw || '').split(/[\s,]+/).map((x) => x.replace(/\D/g, '')).filter((x) => x.length >= 9);
+      try {
+        const group = await this.createGroup(subjectRaw, numbers);
+        this.store.setGroupAi(group.jid, true, 'always');
+        let link = '';
+        try { link = (await this.inviteCode(group.jid)).link; } catch { /* link opsional */ }
+        await reply(`*👥 Grup dibuat*\n\n• Nama: ${group.subject}\n• Peserta awal: ${numbers.length}\n• AI diskusi: ON (mode selalu)${link ? `\n• Link undangan: ${link}` : ''}`);
+      } catch (error) {
+        await reply(`*⚠️ Gagal buat grup*\n\n• ${String(error.message || error).slice(0, 200)}`);
+      }
       return;
     }
     if (command.name === 'groups') {

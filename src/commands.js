@@ -1,5 +1,5 @@
 const PREFIX = /^[.!](?:muse|keya)\b\s*/i;
-const RESERVED = new Set(['on', 'off', 'status', 'help', 'groups', 'ai', 'selalu', 'panggil', 'always', 'trigger', 'ringkas', 'cari', 'welcome', 'ngobrol', 'stop', 'poll', 'ingetin', 'persona', 'moderasi', 'statistik', 'export', 'ngobrol-harian', 'pin', 'jadwal', 'slowmode', 'goodbye', 'react', 'akses']);
+const RESERVED = new Set(['on', 'off', 'status', 'help', 'groups', 'ai', 'selalu', 'panggil', 'always', 'trigger', 'ringkas', 'cari', 'welcome', 'ngobrol', 'stop', 'poll', 'ingetin', 'persona', 'moderasi', 'statistik', 'export', 'ngobrol-harian', 'pin', 'jadwal', 'slowmode', 'goodbye', 'react', 'akses', 'buat-grup']);
 
 /**
  * Perintah kendali di dalam WhatsApp: .muse on/off/status/help/groups

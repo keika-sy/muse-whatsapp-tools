@@ -159,6 +159,7 @@ Perintah lain:
 | `.muse on` / `.muse off` | Nyalakan (mode selalu)/matikan Muse di grup ini | owner |
 | `.muse selalu` / `.muse panggil` | Mode balas semua vs hanya dipanggil | owner |
 | `.muse groups` | Daftar grup terhubung | owner |
+| `.muse buat-grup Nama | 62812..., 62813...` | Buat grup baru, AI diskusi langsung ON mode selalu, balas link undangan | owner |
 | `.muse ai <pertanyaan>` | Paksa tanya AI walau grup mati | owner |
 
 **Mode ngobrol (diskusi antar-AI):** `.muse ngobrol <topik>` memulai sesi
