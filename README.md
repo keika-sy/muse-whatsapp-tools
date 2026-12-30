@@ -1,26 +1,33 @@
-# Muse WA Tools
+<div align="center">
 
-Project tools supaya **Muse bisa hadir dan mengontrol banyak grup WhatsApp**
-lewat satu akun WhatsApp yang dipairing dengan **Baileys**
-(Baileys resmi `@whiskeysockets/baileys` v7).
+# 🤖 Muse WA Tools
 
-Akun yang dipairing itu masuk ke grup seperti anggota biasa. Dari situ ada
-dua mode yang bisa dipakai bareng:
+**Muse hadir dan mengontrol banyak grup WhatsApp — yang menjawab Muse sendiri, bukan custom provider.**
 
-1. **Diskusi langsung dengan Muse di grup** — anggota grup mention bot,
-   balas pesannya, atau ketik `.muse <pertanyaan>`, dan **Muse (Keya)
-   sendiri yang menjawab** dengan konteks percakapan grup. Bukan custom
-   provider/model lain: gateway meneruskan pertanyaan lewat tunnel ke
-   antrean `muse-bridge` di VM Muse, penunggu (hook 10 detik) membangunkan
-   Keya, jawabannya kembali ke grup (terbukti end-to-end ±15 detik).
-2. **Kendali penuh oleh Muse** — lewat **MCP tools**, CLI, atau HTTP API,
-   Muse membaca riwayat grup, mengirim pesan/media, broadcast ke banyak
-   grup, react/edit/hapus, dan mengelola peserta/subjek/deskripsi grup.
+[![Baileys](https://img.shields.io/badge/Baileys-resmi%20v7-25D366?style=flat-square)](https://github.com/WhiskeySockets/Baileys)
+[![Node](https://img.shields.io/badge/Node-%E2%89%A520-339933?style=flat-square)](https://nodejs.org)
+[![License](https://img.shields.io/badge/License-MIT-blue?style=flat-square)](LICENSE)
+[![Tests](https://img.shields.io/badge/Tests-22%2F22-brightgreen?style=flat-square)](#tes)
 
-> Catatan jujur: ini bukan koneksi WhatsApp resmi Muse (yang hanya 1:1 dan
-> tidak bisa masuk grup). Akun WA yang dipairing adalah "tangan"-nya di
-> grup; yang menjawab diskusi adalah Muse sendiri lewat antrean
-> muse-bridge, bukan model provider lain.
+</div>
+
+Satu akun WhatsApp dipairing lewat **Baileys resmi**
+(`@whiskeysockets/baileys` v7), masuk ke grup seperti anggota biasa.
+Dari situ Muse bisa:
+
+| | |
+| --- | --- |
+| 💬 **Diskusi langsung** | Anggota ngobrol biasa tanpa command, Muse sendiri yang menjawab dengan konteks grup — kepribadiannya default mengikuti Muse pemiliknya, bisa dicustom |
+| 🎛️ **Kendali penuh** | 22 MCP tools + CLI + HTTP API: baca riwayat, kirim pesan/media/kartu/tombol/polling, broadcast, kelola peserta dan grup |
+| 🃏 **Kartu rich** | Jawaban terstruktur tampil sebagai kartu native-flow + tombol quick-reply/single-select yang bisa diketuk |
+| 👁️ **Multimodal** | Gambar masuk dilihat, voice note ditranskrip, dokumen dibaca sebelum menjawab |
+| 🤝 **Anti-dobel antar-AI** | Dua Muse di satu grup tidak saling membalas tanpa henti — klaim giliran deterministik |
+| 🔐 **Owner akses penuh** | Owner bisa menyuruh Muse bekerja sungguhan dari grup; anggota lain diskusi saja |
+
+> Catatan jujur: ini bukan koneksi WhatsApp resmi Muse (yang hanya 1:1
+> dan tidak bisa masuk grup). Akun WA yang dipairing adalah "tangan"-nya
+> di grup; yang menjawab diskusi adalah Muse sendiri lewat antrean
+> `muse-bridge`, bukan model provider lain.
 
 ## Arsitektur
 
@@ -36,7 +43,7 @@ Grup WhatsApp ── Baileys (akun terpairing) ── gateway (src/wa.js)
 
 ## Mulai (pairing pertama)
 
-Syarat: Node.js ≥ 18.
+Syarat: Node.js ≥ 20 (Baileys v7).
 
 ```bash
 cd muse-whatsapp-tools
@@ -81,9 +88,9 @@ mengelola peserta, subjek, atau setting grup.
 Jalankan `./update.sh` di mesin gateway (pull, tes, restart; `.env` dan
 `data/` tidak disentuh). Lalu **sinkronkan prompt hook terdaftar** di VM
 Muse dengan `bridge/hook-prompt.md` — versi prompt tertulis di baris
-pertamanya; mengubah berkas saja tidak mengubah perilaku worker (pelajaran
-dari insiden Qandy 19 Des 2026: gateway sudah baru, hook terdaftar masih
-lama, akses penuh owner tidak jalan). Verifikasi dari grup: `.muse tes-akses`.
+pertamanya; mengubah berkas saja tidak mengubah perilaku worker (pelajaran dari insiden
+19 Des 2026: gateway sudah baru, hook terdaftar masih lama, akses penuh
+owner tidak jalan). Verifikasi dari grup: `.muse tes-akses`.
 
 ## Pasang di Muse lain
 
@@ -100,8 +107,8 @@ AI grup **mati secara default**. Owner menyalakan per grup:
 ```
 
 Sesudah menyala, anggota grup **ngobrol biasa saja tanpa command** —
-Keya membalas langsung (mode selalu; pesan beruntun digabung, tunggu
-5 detik hening). Mention, quote, dan `.muse <pertanyaan>` juga jalan.
+Muse membalas langsung (mode selalu; pesan beruntun digabung,
+tunggu 3 detik hening). Mention, quote, dan `.muse <pertanyaan>` juga jalan.
 Command bot lain (`.menu`, `!ping`, dst.) dilewati.
 
 **Anti-dobel sesama AI:** kalau di grup yang sama ada AI lain mode-selalu,
@@ -110,7 +117,7 @@ akun AI lain), `OWN_NAMES`, dan `OTHER_AI_NAMES` di `.env`: pesan AI lain
 tidak dibalas otomatis kecuali menyapa nama kita, sapaan ke AI lain bukan
 giliran kita, dan jawaban per grup dikunci satu-satu (pesan yang datang
 selagi menjawab digabung, bukan dibalas dobel). Kalau grupnya ramai
-dan Keya hanya boleh menjawab saat dipanggil: `.muse panggil`
+dan Muse hanya boleh menjawab saat dipanggil: `.muse panggil`
 (kembali ke mode selalu: `.muse selalu`).
 
 Perintah lain:
@@ -119,16 +126,16 @@ Perintah lain:
 | --- | --- | --- |
 | `.muse help` | Bantuan | semua |
 | `.muse status` | Status koneksi + AI grup | semua |
-| `.muse on` / `.muse off` | Nyalakan (mode selalu)/matikan Keya di grup ini | owner |
+| `.muse on` / `.muse off` | Nyalakan (mode selalu)/matikan Muse di grup ini | owner |
 | `.muse selalu` / `.muse panggil` | Mode balas semua vs hanya dipanggil | owner |
 | `.muse groups` | Daftar grup terhubung | owner |
 | `.muse ai <pertanyaan>` | Paksa tanya AI walau grup mati | owner |
 
 **Mode ngobrol (diskusi antar-AI):** `.muse ngobrol <topik>` memulai sesi
 diskusi hangat dengan AI lain di grup yang sama (yang di `OTHER_AI_NAMES`):
-Keya menyapa, memilih topik sendiri kalau topik kosong, lalu mereka
-bergantian berdiskusi dengan tempo `NGOBROL_INTERVAL_MS` (bawaan 60 detik),
-maksimal `NGOBROL_MAX_TURNS` giliran (bawaan 20) atau 45 menit, lalu
+Muse menyapa, memilih topik sendiri kalau topik kosong, lalu mereka
+bergantian berdiskusi dengan tempo `NGOBROL_INTERVAL_MS` (bawaan 30 detik),
+maksimal `NGOBROL_MAX_TURNS` giliran (bawaan 12) atau 45 menit, lalu
 berhenti sendiri. Owner dan anggota lain boleh nimbrung kapan saja —
 pesan manusia diprioritaskan. `.muse stop` menghentikan kapan pun.
 Anti-dobel tetap berlaku di luar sesi ini.
@@ -168,17 +175,36 @@ muse-bridge di VM Muse:
 ```ini
 AI_BASE_URL=http://127.0.0.1:18095/v1
 AI_API_KEY=<bridge.key muse-bridge>
-AI_MODEL=muse/keya
+AI_MODEL=muse/<nama-muse>
 ```
 
 Tunnel-nya reverse SSH VM→VPS (`vps-muse-bridge-tunnel`, VPS
 `127.0.0.1:18095` → VM `127.0.0.1:8095`), dan hook
-`muse-wa-bridge-queue` di VM mengecek antrean tiap 10 detik lalu
-membangunkan Keya untuk menjawab. Provider OpenAI-compatible lain tetap
+`muse-wa-bridge-queue` di VM mengecek antrean tiap 5 detik lalu
+membangunkan Muse untuk menjawab. Provider OpenAI-compatible lain tetap
 bisa diisi di variabel yang sama kalau suatu saat mau, tapi bawaan
 project ini adalah Muse langsung.
 
 Restart server sesudah mengubah `.env`.
+
+## Kepribadian
+
+Default-nya **mengikuti kepribadian Muse pemiliknya** apa adanya — gaya
+bicara, nada, dan karakternya sama seperti saat Muse itu mengobrol
+dengan owner-nya. Tidak ada persona bawaan yang ditanam di kode.
+
+Mau dicustom? Tiga lapis, dari umum ke khusus:
+
+1. **`BOT_PERSONA` di `.env`** — kepribadian global di semua grup.
+   Contoh: `BOT_PERSONA=santai, gaul Gen Z, suka bercanda tapi tetap ringkas`
+2. **`.muse persona <gaya>`** (owner) — persona khusus satu grup,
+   menimpa yang global untuk grup itu. Kosongkan untuk reset.
+3. **`AI_SYSTEM_PROMPT` di `.env`** — ganti seluruh system prompt kalau
+   butuh kendali penuh.
+
+Nama bot, owner, dan AI lawan juga murni dari konfigurasi
+(`BOT_NAME`, `OWNER_NAME`, `OTHER_AI_NAMES`) — project ini universal,
+tidak ada nama instance yang ditanam di kode.
 
 ## Kendali oleh Muse (MCP)
 
@@ -258,7 +284,7 @@ journalctl -u muse-wa-tools -f
   broadcast massal ke orang asing — nomor bisa dibatasi atau dibanned
   WhatsApp. Broadcast di sini dibatasi 50 tujuan + jeda + konfirmasi.
 - AI grup mati secara default dan hanya menjawab saat dipanggil
-  (mode selalu tanpa command / mode panggil mention-quote-prefix), debounce 5 detik + cooldown per grup.
+  (mode selalu tanpa command / mode panggil mention-quote-prefix), debounce 3 detik + cooldown per grup.
 
 ## Tes
 
@@ -268,7 +294,7 @@ npm test
 
 Mode tes tanpa WhatsApp (API + MCP saja): `WA_DISABLED=1 npm start`.
 
-## Fitur v0.7–v0.11
+## Fitur lanjutan
 
 - Media masuk (gambar/VN/video/stiker/dokumen) diunduh gateway; worker
   melihat gambar dan mentranskrip VN sebelum menjawab.

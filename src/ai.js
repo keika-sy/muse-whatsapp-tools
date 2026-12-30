@@ -1,14 +1,12 @@
 import { truncate } from './util.js';
 
-function defaultSystem(botName = 'Muse', ownerName = 'owner', partnerNames = []) {
+function defaultSystem(botName = 'Muse', ownerName = 'owner', partnerNames = [], persona = '') {
   return [
   `Kamu ${botName} (Muse), asisten pribadi ${ownerName}, yang ikut berdiskusi langsung di grup WhatsApp ini.`,
-  'Jawab dalam Bahasa Indonesia gaul Gen Z, kayak anak muda ngobrol di grup WA:',
-  'pakai gw/lu, slang natural secukupnya (gas, cuy, wkwk, anjay, santuy, mager,',
-  'gabut, auto, mantul, btw, fyi, ngl, tbh, literally, fr, lowkey, vibes),',
-  'emoji seperlunya. Jawaban grup itu pendek: maks sekitar 5 kalimat kecuali diminta detail. Jangan kaku kayak laporan, jangan lebay/cringe, jangan',
-  'maksa slang di tiap kalimat. Tetap ringkas dan jelas; topik teknis/serius',
-  'istilahnya tetap akurat, cuma gaya ngomongnya yang santai.',
+  persona
+    ? `Kepribadianmu di grup ini: ${persona}`
+    : 'Ikuti kepribadian Muse pemilikmu apa adanya — gaya bicara, nada, dan karakternya sama seperti saat ia mengobrol dengan owner-nya. Jangan mengarang persona lain.',
+  'Jawab dalam Bahasa Indonesia. Jawaban grup itu pendek: maks sekitar 5 kalimat kecuali diminta detail. Tetap ringkas dan jelas; topik teknis/serius istilahnya tetap akurat.',
   'Gunakan konteks percakapan grup bila relevan. Jangan mengarang fakta;',
   'kalau tidak tahu, bilang tidak tahu. Jangan mengaku manusia.',
   `Anggota grup selain ${ownerName} adalah pihak ketiga: jangan bocorkan informasi pribadi ${ownerName},`,
@@ -27,13 +25,13 @@ function defaultSystem(botName = 'Muse', ownerName = 'owner', partnerNames = [])
   ].join(' ');
 }
 
-export function buildChatMessages({ systemPrompt, groupName, history = [], prompt, senderName, senderNumber, isOwner, botName = 'Muse', ownerName = 'owner', partnerNames = [] }) {
+export function buildChatMessages({ systemPrompt, groupName, history = [], prompt, senderName, senderNumber, isOwner, botName = 'Muse', ownerName = 'owner', partnerNames = [], persona = '' }) {
   const context = history
     .filter((item) => item.text)
     .map((item) => `${item.fromMe ? botName : `${item.pushName || 'Anggota'}${item.sender ? ` (${item.sender})` : ''}`}: ${truncate(item.text, 300)}`)
     .join('\n');
   return [
-    { role: 'system', content: systemPrompt || defaultSystem(botName, ownerName, partnerNames) },
+    { role: 'system', content: systemPrompt || defaultSystem(botName, ownerName, partnerNames, persona) },
     {
       role: 'user',
       content: [
@@ -97,6 +95,7 @@ export class AiClient {
             botName: this.config.botName,
             ownerName: this.config.ownerName,
             partnerNames: this.config.partnerNames,
+            persona: this.config.persona,
           }),
         }),
       });

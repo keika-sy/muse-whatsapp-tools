@@ -275,3 +275,10 @@ test('buildNativeFlowButtons format proto Baileys resmi', () => {
   assert.deepEqual(JSON.parse(b[0].buttonParamsJson), { display_text: 'Ya', id: 'ya' });
   assert.equal(b[1].name, 'single_select');
 });
+
+test('persona custom masuk system prompt, kosong = ikut Muse pemilik', () => {
+  const custom = buildChatMessages({ prompt: 'halo', persona: 'santai gaul' })[0].content;
+  assert.match(custom, /Kepribadianmu di grup ini: santai gaul/);
+  const def = buildChatMessages({ prompt: 'halo' })[0].content;
+  assert.match(def, /Ikuti kepribadian Muse pemilikmu/);
+});
