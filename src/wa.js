@@ -552,7 +552,7 @@ export class WhatsAppGateway {
   async handleCommand(record, command, isOwner) {
     const reply = (text) => this.sendText(record.jid, text, { quotedId: record.id });
     if (command.name === 'help') {
-      const row = (cmd, desc) => ({ title: cmd, description: desc, id: cmd });
+      const row = (label, cmd, desc) => ({ title: `${label} ${cmd}`, description: desc, id: cmd });
       await this.sendRichCard(record.jid, {
         locationHeader: this.menuLocationHeader(),
         title: '🤖 Muse WA Tools',
@@ -562,19 +562,19 @@ export class WhatsAppGateway {
         buttons: [{
           text: 'Lihat Command',
           sections: [
-            { title: 'Grup', rows: [
-              row('.muse status', 'Status koneksi'), row('.muse ringkas', 'Ringkasan diskusi'),
-              row('.muse statistik', 'Anggota teraktif'),
+            { title: '👥 Grup', rows: [
+              row('📡', '.muse status', 'Status koneksi'), row('📝', '.muse ringkas', 'Ringkasan diskusi'),
+              row('📊', '.muse statistik', 'Anggota teraktif'),
             ] },
-            { title: 'Diskusi', rows: [
-              row('.muse ngobrol', 'Sesi diskusi antar-AI'), row('.muse stop', 'Stop sesi ngobrol'),
-              row('.muse selalu', 'Mode balas semua'), row('.muse panggil', 'Mode hanya dipanggil'),
+            { title: '💬 Diskusi', rows: [
+              row('☕', '.muse ngobrol', 'Sesi diskusi antar-AI'), row('🛑', '.muse stop', 'Stop sesi ngobrol'),
+              row('🔊', '.muse selalu', 'Mode balas semua'), row('🔔', '.muse panggil', 'Mode hanya dipanggil'),
             ] },
-            { title: 'Owner', rows: [
-              row('.muse akses', 'Buktikan akses penuh'), row('.muse groups', 'Daftar grup'),
-              row('.muse react on', 'Auto-react nyala'), row('.muse react off', 'Auto-react mati'),
-              row('.muse persona', 'Atur persona grup'),
-              row('.muse export', 'Arsip riwayat grup'),
+            { title: '👑 Owner', rows: [
+              row('🔐', '.muse akses', 'Buktikan akses penuh'), row('🗂️', '.muse groups', 'Daftar grup'),
+              row('✨', '.muse react on', 'Auto-react nyala'), row('🔕', '.muse react off', 'Auto-react mati'),
+              row('🎭', '.muse persona', 'Atur persona grup'),
+              row('📦', '.muse export', 'Arsip riwayat grup'),
             ] },
           ],
         }],
