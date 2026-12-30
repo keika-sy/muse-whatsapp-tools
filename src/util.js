@@ -158,3 +158,13 @@ export function parseCard(text) {
   if (!match) return { text: raw, title: '' };
   return { text: raw.slice(match[0].length), title: match[1].trim() };
 }
+
+/** Tombol native-flow format proto resmi Baileys (quick_reply/single_select). */
+export function buildNativeFlowButtons(buttons) {
+  return (buttons || []).slice(0, 3).map((b) => {
+    if (Array.isArray(b.sections)) {
+      return { name: 'single_select', buttonParamsJson: JSON.stringify({ title: String(b.text || 'Pilih'), sections: b.sections }) };
+    }
+    return { name: 'quick_reply', buttonParamsJson: JSON.stringify({ display_text: String(b.text || ''), id: String(b.id || b.text || '') }) };
+  });
+}
