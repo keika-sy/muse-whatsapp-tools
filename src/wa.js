@@ -1171,18 +1171,27 @@ export class WhatsAppGateway {
       const baileys = await import('@whiskeysockets/baileys');
       const messageId = baileys.generateMessageID();
       const quoted = this.quotedMessage(target, quotedId);
+      // Klien membuang interactiveMessage polos diam-diam: wajib dibungkus
+      // viewOnceMessage + node biner biz/interactive/native_flow (terbukti
+      // dibuang di HP 30 Des 2026 tanpa node ini).
       await sock.relayMessage(target, {
-        interactiveMessage: {
-          header: { title: truncate(title || '', 60), hasMediaAttachment: false },
-          body: { text: truncate(body || text, 8000) },
-          footer: { text: footer },
-          nativeFlowMessage: { buttons: buildNativeFlowButtons(buttons) },
-          contextInfo: {
-            ...(mentions.length ? { mentionedJid: mentions } : {}),
-            ...(quoted ? { stanzaId: quoted.key.id, participant: quoted.key.participant || quoted.key.remoteJid, quotedMessage: quoted.message } : {}),
+        viewOnceMessage: { message: {
+          interactiveMessage: {
+            header: { title: truncate(title || '', 60), hasMediaAttachment: false },
+            body: { text: truncate(body || text, 8000) },
+            footer: { text: footer },
+            nativeFlowMessage: { buttons: buildNativeFlowButtons(buttons) },
+            contextInfo: {
+              ...(mentions.length ? { mentionedJid: mentions } : {}),
+              ...(quoted ? { stanzaId: quoted.key.id, participant: quoted.key.participant || quoted.key.remoteJid, quotedMessage: quoted.message } : {}),
+            },
           },
-        },
-      }, { messageId });
+          messageContextInfo: { deviceListMetadata: {}, deviceListMetadataVersion: 2 },
+        } },
+      }, { messageId, additionalNodes: [
+        { tag: 'biz', attrs: {}, content: [{ tag: 'interactive', attrs: { type: 'native_flow', v: '1' }, content: [{ tag: 'native_flow', attrs: { v: '9', name: 'mixed' } }] }] },
+        ...(isGroupJid(target) ? [] : [{ tag: 'bot', attrs: { biz_bot: '1' } }]),
+      ] });
       const sent = { key: { id: messageId } };
       const record = {
         id: sent?.key?.id || '', jid: target, isGroup: isGroupJid(target), fromMe: true,
