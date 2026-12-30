@@ -619,7 +619,7 @@ export class WhatsAppGateway {
       const row = (cmd, desc) => ({ title: cmd, description: desc, id: cmd });
       await this.sendRichCard(record.jid, {
         title: '🤖 Muse WA Tools',
-        body: `Ngobrol biasa saja, ${this.config.botName} membalas langsung.\nPilih command dari menu di bawah, atau ketik manual.`,
+        body: `Halo! ${this.config.botName} di sini 👋\nNgobrol biasa saja, kubalas langsung tanpa command.\n\n*Menu cepat*\n• Ketuk tombol di bawah buat lihat semua command\n• Atau ketik manual, contoh *.muse status*`,
         footer: 'Muse WA Tools • ketuk menu',
         quotedId: record.id,
         buttons: [{
@@ -636,6 +636,8 @@ export class WhatsAppGateway {
             ] },
             { title: 'Owner', rows: [
               row('.muse tes-akses', 'Buktikan akses penuh'), row('.muse groups', 'Daftar grup'),
+              row('.muse react on', 'Auto-react nyala'), row('.muse react off', 'Auto-react mati'),
+              row('.muse persona', 'Atur persona grup'),
               row('.muse export', 'Arsip riwayat grup'),
             ] },
           ],
@@ -645,13 +647,15 @@ export class WhatsAppGateway {
     }
     if (command.name === 'status') {
       const status = this.status();
-      await reply(
-        '*📡 Status Muse WA Tools*\n\n' +
-          `• Koneksi: ${status.state}\n` +
-          `• Akun: ${status.me || '-'}\n` +
-          `• AI diskusi: ${status.aiConfigured ? `siap (${status.aiModel})` : 'belum dikonfigurasi'}\n` +
-          (record.isGroup ? `• ${this.config.botName} di grup ini: ${this.store.groupSettings(record.jid).aiEnabled ? `ON (mode ${this.store.groupSettings(record.jid).mode})` : 'OFF'}` : ''),
-      );
+      const cfg = record.isGroup ? this.store.groupSettings(record.jid) : {};
+      const reactOn = cfg.autoReact !== undefined ? cfg.autoReact : this.config.ai.autoReact;
+      await this.sendRichCard(record.jid, {
+        title: '📡 Status Muse WA Tools',
+        body: `• Koneksi: *${status.state}*\n• Akun: ${status.me || '-'}\n• AI diskusi: ${status.aiConfigured ? `siap (${status.aiModel})` : 'belum dikonfigurasi'}` +
+          (record.isGroup ? `\n• ${this.config.botName} di grup ini: ${cfg.aiEnabled ? `ON (mode ${cfg.mode})` : 'OFF'}\n• Auto-react: ${reactOn ? 'ON' : 'OFF'}` : ''),
+        footer: 'Muse WA Tools • status', quotedId: record.id,
+        buttons: [{ text: 'Lihat Command', id: '.muse help' }, { text: reactOn ? 'Matikan Auto-react' : 'Nyalakan Auto-react', id: reactOn ? '.muse react off' : '.muse react on' }],
+      });
       return;
     }
     if (command.name === 'ngobrol' || command.name === 'stop') {
@@ -691,6 +695,14 @@ export class WhatsAppGateway {
       if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
       this.store.setGroupSetting(record.jid, { persona: command.arg });
       await reply(command.arg ? `*🎭 Persona grup diatur*\n\n${command.arg}` : '*🎭 Persona grup direset*');
+      return;
+    }
+    if (command.name === 'react') {
+      if (!isOwner) { await reply('Perintah itu khusus owner.'); return; }
+      const arg = command.arg.trim().toLowerCase();
+      if (!['on', 'off'].includes(arg)) { await reply('Pakainya: *.muse react on* atau *.muse react off*'); return; }
+      this.store.setGroupSetting(record.jid, { autoReact: arg === 'on' });
+      await reply(arg === 'on' ? '*✨ Auto-react dinyalakan*\n\n• Jawaban AI sesekali bereaksi ke pesan pemicu' : '*🔕 Auto-react dimatikan*\n\n• Jawaban AI tanpa reaksi otomatis di grup ini');
       return;
     }
     if (command.name === 'ingat' || command.name === 'fakta' || command.name === 'lupa') {
@@ -975,7 +987,8 @@ export class WhatsAppGateway {
         isOwner: this.config.ownerNumbers.includes(record.sender),
       });
       const reacted = parseReact(truncate(answer, this.config.ai.maxAnswerChars));
-      if (reacted.emoji) await this.react(record.jid, record.id, reacted.emoji).catch(() => {});
+      const reactOn = groupCfg.autoReact !== undefined ? groupCfg.autoReact : this.config.ai.autoReact;
+      if (reacted.emoji && reactOn) await this.react(record.jid, record.id, reacted.emoji).catch(() => {});
       const card = parseCard(reacted.text);
       const parsed = parseChoices(card.text);
       const mentions = this.resolveMentions(parsed.text);

@@ -85,6 +85,7 @@ export function loadConfig() {
       systemPrompt: process.env.AI_SYSTEM_PROMPT || '',
       // Kepribadian custom (opsional). Kosong = ikuti kepribadian Muse pemiliknya.
       persona: process.env.BOT_PERSONA || '',
+      autoReact: process.env.AUTO_REACT !== 'off',
       botName: process.env.BOT_NAME || 'Muse',
       ownerName: process.env.OWNER_NAME || 'owner',
       partnerNames: String(process.env.OTHER_AI_NAMES || '').split(',').map((n) => n.trim()).filter(Boolean),
