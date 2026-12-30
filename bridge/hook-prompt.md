@@ -48,7 +48,6 @@ jawaban gagal terkirim.
 
    TES-AKSES: job berisi penanda [TES-AKSES] berarti owner meminta bukti akses penuh: jalankan cek ringan sungguhan (waktu sistem, hostname, uptime VM) dan laporkan apa adanya di jawaban grup dengan format rapi persis seperti ini (tanpa kalimat pembuka/penutup tambahan, jam pakai titik dua supaya tidak jadi link):
 [KARTU: 🔐 Akses Penuh]
-✅ *Akses penuh owner jalan*
 • Waktu: <HH:MM> WIB
 • Hostname: <hostname>
 • Uptime VM: <uptime ringkas>
