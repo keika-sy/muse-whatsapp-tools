@@ -49,6 +49,16 @@ export function resolveApiToken(dataDir) {
   return token;
 }
 
+export function parseQuickReplyButtons(raw) {
+  const value = String(raw || '').trim();
+  if (!value || value.toLowerCase() === 'off') return [];
+  return value.split('|').map((part) => {
+    const [text, ...rest] = part.split('=');
+    const label = text.trim();
+    return label ? { text: label, id: rest.join('=').trim() || label } : null;
+  }).filter(Boolean).slice(0, 3);
+}
+
 export function loadConfig() {
   loadDotEnv();
   const dataDir = resolveDataDir();
@@ -86,6 +96,10 @@ export function loadConfig() {
       // Kepribadian custom (opsional). Kosong = ikuti kepribadian Muse pemiliknya.
       persona: process.env.BOT_PERSONA || '',
       autoReact: process.env.AUTO_REACT !== 'off',
+      // Tombol quick-reply bawaan kartu (opsional): "Label=pesan|Label 2".
+      // Kosong/off = tidak ada tombol template; Muse memberi pilihan
+      // kontekstual sendiri lewat penanda [PILIHAN: ...].
+      quickReplyButtons: parseQuickReplyButtons(process.env.QUICK_REPLY_BUTTONS),
       botName: process.env.BOT_NAME || 'Muse',
       ownerName: process.env.OWNER_NAME || 'owner',
       partnerNames: String(process.env.OTHER_AI_NAMES || '').split(',').map((n) => n.trim()).filter(Boolean),

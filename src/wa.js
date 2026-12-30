@@ -994,12 +994,11 @@ export class WhatsAppGateway {
       const mentions = this.resolveMentions(parsed.text);
       const structured = /^\*.+\*/m.test(parsed.text) || (parsed.text.match(/^•/gm) || []).length >= 3;
       if (parsed.choices.length || card.title || parsed.text.length > 450 || structured) {
+        // Quick-reply kontekstual dari Muse sendiri ([PILIHAN: ...]);
+        // tombol bawaan hanya kalau dikonfigurasi QUICK_REPLY_BUTTONS.
         const buttons = parsed.choices.length
           ? parsed.choices.map((label) => ({ text: truncate(label, 40), id: label }))
-          : [
-              { text: 'Jelasin Lebih Detail', id: 'Jelasin lebih detail dong' },
-              { text: 'Ringkasin Aja', id: 'Ringkasin jawaban barusan dong' },
-            ];
+          : this.config.ai.quickReplyButtons;
         await this.sendRichCard(record.jid, {
           title: card.title, body: parsed.text,
           footer: parsed.choices.length ? 'Ketuk salah satu cuy' : `${this.config.botName} • Muse WA Tools`,
@@ -1177,7 +1176,7 @@ export class WhatsAppGateway {
     const sock = this.ensureConnected();
     const target = assertJid(jid);
     const text = [title ? `*${title}*` : '', body].filter(Boolean).join('\n\n');
-    if (process.env.RICH_MODE === 'off' || !buttons.length) {
+    if (process.env.RICH_MODE === 'off') {
       return this.sendText(target, text, { quotedId, mentions });
     }
     try {

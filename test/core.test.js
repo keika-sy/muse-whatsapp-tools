@@ -282,3 +282,12 @@ test('persona custom masuk system prompt, kosong = ikut Muse pemilik', () => {
   const def = buildChatMessages({ prompt: 'halo' })[0].content;
   assert.match(def, /Ikuti kepribadian Muse pemilikmu/);
 });
+
+test('parseQuickReplyButtons custom dan off', async () => {
+  const { parseQuickReplyButtons } = await import('../src/config.js');
+  assert.deepEqual(parseQuickReplyButtons(''), []);
+  assert.deepEqual(parseQuickReplyButtons('off'), []);
+  assert.deepEqual(parseQuickReplyButtons('Detail=Jelasin dong|Ringkas'), [
+    { text: 'Detail', id: 'Jelasin dong' }, { text: 'Ringkas', id: 'Ringkas' },
+  ]);
+});
