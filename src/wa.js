@@ -779,9 +779,19 @@ export class WhatsAppGateway {
       try {
         const group = await this.createGroup(subjectRaw, numbers);
         this.store.setGroupAi(group.jid, true, 'always');
+        const ownersIn = numbers.filter((n) => this.config.ownerNumbers.includes(n));
+        if (ownersIn.length) { try { await this.participants(group.jid, ownersIn, 'promote'); } catch { /* promosi opsional */ } }
+        try {
+          await this.sendRichCard(group.jid, {
+            title: `👋 Halo, ${this.config.botName} di sini`,
+            body: `Grup *${group.subject}* baru dibuat.\nNgobrol biasa saja, kubalas langsung tanpa command.\n\n*Menu cepat*\n• Ketuk tombol di bawah buat lihat semua command`,
+            footer: 'Muse WA Tools • grup baru',
+            buttons: [{ text: 'Lihat Command', id: '.muse help' }],
+          });
+        } catch { /* sapaan opsional */ }
         let link = '';
         try { link = (await this.inviteCode(group.jid)).link; } catch { /* link opsional */ }
-        await reply(`*👥 Grup dibuat*\n\n• Nama: ${group.subject}\n• Peserta awal: ${numbers.length}\n• AI diskusi: ON (mode selalu)${link ? `\n• Link undangan: ${link}` : ''}`);
+        await reply(`*👥 Grup dibuat*\n\n• Nama: ${group.subject}\n• Peserta awal: ${numbers.length}\n• AI diskusi: ON (mode selalu)${ownersIn.length ? '\n• Owner dijadikan admin' : ''}${link ? `\n• Link undangan: ${link}` : ''}`);
       } catch (error) {
         await reply(`*⚠️ Gagal buat grup*\n\n• ${String(error.message || error).slice(0, 200)}`);
       }

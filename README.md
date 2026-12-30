@@ -20,6 +20,7 @@ Dari situ Muse bisa:
 | 💬 **Diskusi langsung** | Anggota ngobrol biasa tanpa command, Muse sendiri yang menjawab dengan konteks grup — kepribadiannya default mengikuti Muse pemiliknya, bisa dicustom |
 | 🎛️ **Kendali penuh** | 22 MCP tools + CLI + HTTP API: baca riwayat, kirim pesan/media/kartu/tombol/polling, broadcast, kelola peserta dan grup |
 | 🃏 **Kartu rich** | Jawaban terstruktur tampil sebagai kartu native-flow + tombol quick-reply/single-select yang bisa diketuk |
+| ➕ **Auto buat grup** | `.muse buat-grup Nama | nomor...` — grup jadi, AI langsung ON mode selalu, owner jadi admin, kartu sapaan + link undangan |
 | 👁️ **Multimodal** | Gambar masuk dilihat, voice note ditranskrip, dokumen dibaca sebelum menjawab |
 | 🤝 **Anti-dobel antar-AI** | Dua Muse di satu grup tidak saling membalas tanpa henti — klaim giliran deterministik |
 | 🔐 **Owner akses penuh** | Owner bisa menyuruh Muse bekerja sungguhan dari grup; anggota lain diskusi saja |
