@@ -133,7 +133,7 @@ export class Store {
     this.data.groups[jid] = {
       ...this.groupSettings(jid),
       aiEnabled: Boolean(aiEnabled),
-      ...(mode ? { mode } : {}),
+      ...(mode ? { mode: { selalu: 'always', panggil: 'trigger' }[mode] || (['always','trigger'].includes(mode) ? mode : 'always') } : {}),
       updatedAt: Date.now(),
     };
     this.save();
