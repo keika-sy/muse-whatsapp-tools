@@ -21,7 +21,7 @@ import {
   truncate,
   parseChoices,
   isSafeWebhookUrl,
-  parseCard,
+  parseCard, buildNativeFlowButtons,
   parseMentionTokens,
   parseReact,
 } from './util.js';
@@ -130,7 +130,7 @@ export class WhatsAppGateway {
     if (this.connecting) return;
     this.connecting = true;
     try {
-      const baileys = await import('@itsliaaa/baileys');
+      const baileys = await import('@whiskeysockets/baileys');
       const { default: pino } = await import('pino');
       const { state, saveCreds } = await baileys.useMultiFileAuthState(this.config.sessionDir);
 
@@ -309,7 +309,7 @@ export class WhatsAppGateway {
   }
 
   async downloadIncomingMedia(msg, record) {
-    const baileys = await import('@itsliaaa/baileys');
+    const baileys = await import('@whiskeysockets/baileys');
     const buffer = await baileys.downloadMediaMessage(msg, 'buffer', {}, {
       logger: this.log,
       reuploadRequest: this.sock?.updateMediaMessage,
@@ -1147,35 +1147,13 @@ export class WhatsAppGateway {
     return { id: record.id, jid: target };
   }
 
-  /** Tombol quick-reply: ketukan masuk lagi sebagai pesan teks berisi label. */
+  /** Tombol quick-reply via kartu native-flow resmi. */
   async sendButtons(jid, text, choices, { footer = 'Ketuk salah satu', quotedId = '', mentions = [] } = {}) {
-    const sock = this.ensureConnected();
-    const target = assertJid(jid);
     const labels = (choices || []).map((c) => String(c).trim()).filter(Boolean).slice(0, 3);
     if (!labels.length) throw new Error('Pilihan tombol kosong');
-    const sent = await sock.sendMessage(
-      target,
-      {
-        text: truncate(String(text || ''), 8000),
-        footer,
-        buttons: labels.map((label, i) => ({
-          buttonId: `choice:${i}:${label}`,
-          buttonText: { displayText: truncate(label, 40) },
-          type: 1,
-        })),
-        headerType: 1,
-        ...(mentions.length ? { mentions } : {}),
-      },
-      { quoted: this.quotedMessage(target, quotedId) },
-    );
-    const record = {
-      id: sent?.key?.id || '', jid: target, isGroup: isGroupJid(target), fromMe: true,
-      sender: numberFromJid(this.me || ''), participant: null, pushName: this.config.botName,
-      type: 'buttonsMessage', text: String(text || ''), mentionedJids: [],
-      quotedParticipant: '', quotedId, timestamp: Math.floor(Date.now() / 1000),
-    };
-    if (record.id) this.store.addMessage(record);
-    return { id: record.id, jid: target, choices: labels };
+    const sent = await this.sendRichCard(jid, { body: String(text || ''), footer, quotedId, mentions,
+      buttons: labels.map((label, i) => ({ text: label, id: `choice:${i}:${label}` })) });
+    return { ...sent, choices: labels };
   }
 
   /**
@@ -1190,12 +1168,22 @@ export class WhatsAppGateway {
       return this.sendText(target, text, { quotedId, mentions });
     }
     try {
-      const sent = await sock.sendMessage(target, {
-        text: truncate(text, 8000),
-        footer,
-        nativeFlow: buttons,
-        ...(mentions.length ? { mentions } : {}),
-      }, { quoted: this.quotedMessage(target, quotedId) });
+      const baileys = await import('@whiskeysockets/baileys');
+      const messageId = baileys.generateMessageID();
+      const quoted = this.quotedMessage(target, quotedId);
+      await sock.relayMessage(target, {
+        interactiveMessage: {
+          header: { title: truncate(title || '', 60), hasMediaAttachment: false },
+          body: { text: truncate(body || text, 8000) },
+          footer: { text: footer },
+          nativeFlowMessage: { buttons: buildNativeFlowButtons(buttons) },
+          contextInfo: {
+            ...(mentions.length ? { mentionedJid: mentions } : {}),
+            ...(quoted ? { stanzaId: quoted.key.id, participant: quoted.key.participant || quoted.key.remoteJid, quotedMessage: quoted.message } : {}),
+          },
+        },
+      }, { messageId });
+      const sent = { key: { id: messageId } };
       const record = {
         id: sent?.key?.id || '', jid: target, isGroup: isGroupJid(target), fromMe: true,
         sender: numberFromJid(this.me || ''), participant: null, pushName: this.config.botName,

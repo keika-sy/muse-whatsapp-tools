@@ -2,7 +2,7 @@
 
 Project tools supaya **Muse bisa hadir dan mengontrol banyak grup WhatsApp**
 lewat satu akun WhatsApp yang dipairing dengan **Baileys**
-(fork `@itsliaaa/baileys`, fork yang sama dengan NewBot).
+(Baileys resmi `@whiskeysockets/baileys` v7).
 
 Akun yang dipairing itu masuk ke grup seperti anggota biasa. Dari situ ada
 dua mode yang bisa dipakai bareng:

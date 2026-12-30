@@ -9,7 +9,7 @@ import { detectAiTrigger, parseCommand } from '../src/commands.js';
 import { handleRpc } from '../src/mcp.js';
 import { Store } from '../src/store.js';
 import { listTools } from '../src/tools.js';
-import { extractText, senderNumber, parseChoices, parseMentionTokens, parseReact } from '../src/util.js';
+import { extractText, senderNumber, parseChoices, parseMentionTokens, parseReact, buildNativeFlowButtons } from '../src/util.js';
 
 test('parseCommand membedakan perintah kendali dan pertanyaan', () => {
   assert.deepEqual(parseCommand('.muse on'), { name: 'on', arg: '' });
@@ -267,4 +267,11 @@ import { parseCard } from '../src/util.js';
 test('parseCard memotong penanda kartu', () => {
   assert.deepEqual(parseCard('[KARTU: Hasil Tes] isi'), { text: 'isi', title: 'Hasil Tes' });
   assert.deepEqual(parseCard('biasa'), { text: 'biasa', title: '' });
+});
+
+test('buildNativeFlowButtons format proto Baileys resmi', () => {
+  const b = buildNativeFlowButtons([{ text: 'Ya', id: 'ya' }, { text: 'Menu', sections: [{ title: 'G', rows: [{ title: 'A', id: '.a' }] }] }]);
+  assert.equal(b[0].name, 'quick_reply');
+  assert.deepEqual(JSON.parse(b[0].buttonParamsJson), { display_text: 'Ya', id: 'ya' });
+  assert.equal(b[1].name, 'single_select');
 });
